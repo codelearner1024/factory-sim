@@ -1,0 +1,1639 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="color-scheme" content="dark"/>
+<link rel="icon" href="data:,"/>
+<title>食品饮料工厂 · 3D 仿真</title>
+<!-- Web 字体（可验证性修复轮）：异步加载，移出关键路径。
+     原同步 <link rel="stylesheet"> 会阻塞首屏并拖住 DOMContentLoaded（验收环境多次因此超时）。
+     现用 preload + onload 切 rel 的异步模式：字体表晚到后靠 URL 里的 display=swap 平滑替换；
+     字体域名完全不可达时，页面按下方 font-family 的系统回退栈直接渲染，不等字体。 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@600;700&display=swap"></noscript>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0b100e; --surface:#161e1b; --surface2:#1c2622; --line:#2a3530;
+  --ink:#e8efec; --muted:#93a69c; --faint:#63766b;
+  --accent:#2fbf8f; --accent-ink:#06231a; --accent-soft:#123528;
+  --amber:#f5a623; --amber-soft:#3a2c07; --red:#f87171; --red-soft:#3d1512;
+  --blue:#60a5fa;
+  --glass:rgba(10,16,13,.82); --glass-line:rgba(255,255,255,.09);
+  --shadow:0 4px 24px rgba(0,0,0,.45);
+  --product:#f59e0b;
+  /* R11 紧急修复（真机反馈）：安卓 Home 手势条安全区。--sab = 系统上报的安全区内边距（无上报为 0）；
+     --bottom-lift = 全部贴底可交互元素的统一起抬量：以 calc(sab + 16px) 为基，再以 36px 硬下限兜底——
+     保证任何可点元素的点击热区下沿都不进入屏幕底部 36px 的系统手势带（点按钮不再先触发系统退出手势）。
+     凡 position:fixed 且带 bottom 的可交互元素一律引用 --bottom-lift（或以它为基准加相对偏移），禁止再写裸 px 贴底值。 */
+  --sab: env(safe-area-inset-bottom, 0px);
+  --bottom-lift: max(36px, calc(var(--sab) + 16px));
+}
+*{box-sizing:border-box}
+html{margin:0;padding:0;height:100%;overflow:hidden;overscroll-behavior:none}
+/* 页面本体锁死不滚（强拦截轮）：body 改 position:fixed 铺满视口，根节点不产生任何可滚动溢出，
+   浏览器无从把下拉手势当作页面滚动/刷新触发源；高度先 100% 兜底再用 100dvh 适配移动端动态工具栏。 */
+body{margin:0;padding:0;padding-bottom:var(--sab);position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none}
+#scene-wrap,#scene-wrap canvas{touch-action:none}
+/* 所有可滚子容器统一 overscroll-behavior:none（上一轮部分容器用 contain 仍会把滚动链传给页面触发刷新，本轮统一改 none 掐断链式传导） */
+.drawer-body,.dispatch,.kpi-strip,.control-bar,.drawer{overscroll-behavior:none}
+/* 可滚容器保留自身方向的原生滚动（抽屉/调度台纵滚、KPI 条横滚、控制条小屏纵滚），其余 chrome 一律 touch-action:none */
+.drawer-body,.dispatch,.control-bar{touch-action:pan-y}
+.kpi-strip{touch-action:pan-x}
+.topbar,.co-banner,.hint-chip,.info-card,.tour-cap,.modal-overlay,.panel-show,.show-stack,.big-band{touch-action:none}
+body{background:var(--bg);color:var(--ink);font-family:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#scene-wrap{position:fixed;inset:0}
+#scene-wrap canvas{display:block}
+
+/* ---------- glass chrome ---------- */
+.glass{background:var(--glass);border:1px solid var(--glass-line);border-radius:14px;box-shadow:var(--shadow);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+
+/* ---------- top bar ---------- */
+.topbar{position:fixed;top:12px;left:12px;right:12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;pointer-events:none;z-index:20;min-width:0}
+.topbar>*{pointer-events:auto}
+.title-block{padding:10px 16px;flex:1 1 auto;min-width:0;overflow:hidden}
+.title-block h1{font-size:16px;margin:0;font-weight:900;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title-block p{margin:2px 0 0;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-right{display:flex;gap:8px;align-items:center;flex:0 0 auto;min-width:0}
+.clock{padding:9px 14px;font-size:13px;font-weight:700;border-radius:999px}
+.clock span{color:var(--muted);font-weight:500}
+.hbtn{border:1px solid var(--glass-line);background:var(--glass);color:var(--ink);border-radius:999px;padding:9px 15px;font-size:13px;font-weight:700;box-shadow:var(--shadow);backdrop-filter:blur(10px)}
+.hbtn:active{transform:scale(.96)}
+.hbtn.on{border-color:var(--accent);color:var(--accent)}
+
+/* ---------- KPI mini strip ---------- */
+.kpi-strip{position:fixed;top:76px;left:12px;display:flex;gap:8px;z-index:15;max-width:calc(100vw - 24px);overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.kpi-strip::-webkit-scrollbar{display:none}
+.mini{padding:8px 13px;border-radius:12px;white-space:nowrap}
+.mini .l{font-size:10.5px;color:var(--muted);font-weight:700;letter-spacing:.05em}
+.doclist{margin:0;padding-left:18px;font-size:12.5px;line-height:1.7;color:var(--muted)}
+.doclist b{color:var(--ink)}
+.doclist li{margin-bottom:2px}
+.wide{grid-column:1/-1}
+.mini .v{font-size:17px;font-weight:700;line-height:1.25}
+.mini.warn .v{color:var(--amber)} .mini.bad .v{color:var(--red)} .mini.good .v{color:var(--accent)}
+
+/* ---------- changeover banner ---------- */
+.co-banner{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:16;padding:10px 16px;border-radius:12px;border:1px solid var(--amber);background:rgba(46,34,4,.88);display:none;min-width:280px;max-width:92vw}
+.co-banner.show{display:block}
+.co-banner .co-row{display:flex;justify-content:space-between;gap:14px;font-size:13px;font-weight:800}
+.co-banner .co-row .mono{color:var(--amber)}
+.co-prog{height:6px;background:rgba(255,255,255,.14);border-radius:99px;margin-top:7px;overflow:hidden}
+.co-prog i{display:block;height:100%;background:var(--amber);width:0%;transition:width .4s}
+/* R6 排空预约态：横幅转蓝边区分「预约中（生产不停）」与琥珀色「换型中（已停线）」 */
+.co-banner.reserved{border-color:var(--blue);background:rgba(10,32,54,.88)}
+.co-banner.reserved .co-row .mono{color:var(--blue)}
+.co-banner.reserved .co-prog i{background:var(--blue)}
+.res-cancel{display:none;margin-top:8px;border:1px solid var(--glass-line);background:rgba(255,255,255,.06);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700}
+.co-banner.reserved .res-cancel{display:inline-block}
+.gate-banner92{top:134px;border-color:var(--red);background:rgba(54,10,10,.93);z-index:17}
+.gate-banner92 .co-row .mono{color:#f87171}
+
+/* ---------- hint ---------- */
+.hint-chip{position:fixed;right:12px;bottom:calc(var(--bottom-lift) + 74px);z-index:12;padding:7px 12px;border-radius:999px;font-size:11.5px;color:var(--muted);font-weight:600}
+
+/* ---------- panel independent hide (R6 修正：控制台与调度台独立隐藏，不再关联) ----------
+   每块面板一个 body 类、一个隐藏入口、一个唤回钮，互不影响：
+   body.dispatch-hidden 只藏右侧调度台 #dispatch，唤回钮 #dispatchShowBtn；
+   body.control-hidden 只藏底部控制台 #controlBar，唤回钮 #consoleShowBtn（带状态点）。
+   两颗唤回钮同住右下角 .show-stack 纵向堆叠，各自按自己的 body 类显隐，全隐藏时两颗都在、
+   各唤各的，不存在“一唤全回”。隐藏 = opacity/visibility/transform 过渡 + pointer-events:none，
+   完全消失、不占位、不拦画布手势。调度台 .closed 折叠、移动组 .move-collapsed 折叠仍是各自
+   元素上的独立状态，本机制不碰，恢复时各回隐藏前状态。逻辑：setDispatchHidden /
+   setControlHidden in [M5]（window.__setDispatchHidden / __setControlHidden 可调试）。
+   旧 body.console-hidden 已废除（R6 前它把两块绑在一起，正是本轮要修的错误）。默认：全显示。 */
+.control-bar{transition:opacity .24s ease,transform .24s ease,visibility .24s ease}
+.dispatch{transition:opacity .24s ease,transform .24s ease,visibility .24s ease}
+body.control-hidden .control-bar{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(-50%) translateY(18px)}
+body.dispatch-hidden .dispatch{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(18px)}
+.show-stack{position:fixed;right:14px;bottom:var(--bottom-lift);z-index:26;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+/* R31：唤回钮改 display 硬切换——未激活时 display:none 彻底退出渲染/无障碍树（旧 opacity:0+visibility:hidden 会被可达性检查判为「不可操作控件」，且在部分 webview 里仍占位）；激活时才是真实可点按钮，44px 热区与 --bottom-lift 手势安全区抬升不变 */
+.panel-show{display:none;align-items:center;gap:8px;padding:11px 15px;border-radius:999px;border:1px solid var(--glass-line);background:var(--glass);color:var(--ink);box-shadow:var(--shadow);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:13px;font-weight:800;min-height:44px}
+.panel-show:active{transform:scale(.96)}
+body.dispatch-hidden .panel-show.dispatch-show{display:inline-flex}
+body.control-hidden .panel-show.console-show{display:inline-flex}
+/* R4 画质自动降级提示：平时隐藏，sampleFps 触发降级时出现（与帧率显示开关无关），带手动恢复钮 */
+.quality-notice{position:fixed;top:122px;left:50%;transform:translateX(-50%);z-index:17;padding:9px 12px;border-radius:12px;display:none;align-items:center;gap:10px;max-width:92vw;font-size:12.5px;font-weight:700}
+.quality-notice.show{display:flex}
+.quality-notice .btn{padding:6px 11px;font-size:12px;white-space:nowrap}
+@media (max-width:900px){ .quality-notice{top:150px} }
+.console-dot{width:9px;height:9px;border-radius:50%;background:#8b9a92;flex:0 0 auto}
+.console-dot.run{background:var(--accent);box-shadow:0 0 0 4px rgba(47,191,143,.18)}
+.console-dot.co{background:var(--blue);box-shadow:0 0 0 4px rgba(96,165,250,.18)}
+.console-dot.pause{background:var(--amber);box-shadow:0 0 0 4px rgba(245,166,35,.16)}
+.console-status{font-size:11.5px;color:var(--muted);font-weight:700}
+.panel-hide-btn{flex:0 0 auto}
+.dispatch-actions{display:inline-flex;gap:6px;align-items:center;flex:0 0 auto}
+.dispatch .dispatch-hide{border:1px solid var(--glass-line);background:rgba(255,255,255,.05);color:var(--ink);border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:700;line-height:1.2;white-space:nowrap;min-height:32px}
+.dispatch .dispatch-hide:active{transform:scale(.96)}
+
+/* ---------- bottom control bar ---------- */
+.control-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--bottom-lift);z-index:20;display:flex;gap:6px;align-items:center;padding:8px;max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center;overflow-x:hidden}
+.btn{border:1px solid var(--glass-line);background:rgba(255,255,255,.05);color:var(--ink);border-radius:999px;padding:9px 15px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);min-width:100px;justify-content:center}
+.btn:active{transform:scale(.96)}
+.seg{display:flex;background:rgba(255,255,255,.05);border:1px solid var(--glass-line);border-radius:999px;padding:3px;max-width:100%;flex-wrap:wrap;justify-content:center}
+.seg button{border:0;background:transparent;color:var(--muted);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.seg button.on{background:var(--ink);color:#0b100e}
+.seg button.live{color:var(--accent)}
+.vdiv{width:1px;align-self:stretch;background:var(--glass-line);margin:2px 2px}
+.ops-hint{flex-basis:100%;text-align:center;font-size:11px;color:var(--faint);font-weight:600;padding:1px 4px 0;min-width:0;overflow-wrap:break-word}
+/* R11 SMED 换型计时小结行：只在有完成记录时出现（settle 的 .show 同惯例），属控制台自身一行 */
+.smed-note{display:none;flex-basis:100%;text-align:center;font-size:11.5px;color:var(--accent);font-weight:700;padding:1px 4px 0;min-width:0;overflow-wrap:break-word}
+.smed-note.show{display:block}
+#fwdBtn.on,#backBtn.on{border-color:var(--accent);color:var(--accent)}
+/* 前进/后退控制组可最小化（本轮）：move-cluster = 切换钮 + move-btns（后退/前进）；
+   .control-bar.move-collapsed 时只剩切换钮一颗小按钮留在控制条里，前进/后退钮与操作提示行一起收起，
+   不再占画面中部；收起态不新增任何浮层/覆盖层，完全不拦截画布手势。展开/收起逻辑在 bindMoveControls。 */
+.move-cluster{display:flex;gap:6px;align-items:center}
+.move-btns{display:flex;gap:6px;align-items:center}
+.move-toggle{padding:9px 12px}
+.move-toggle.on{border-color:var(--accent);color:var(--accent)}
+.control-bar.move-collapsed .move-btns{display:none}
+.control-bar.move-collapsed .ops-hint{display:none}
+@media (max-width:900px){ .move-toggle{padding:8px 10px;font-size:12.5px} }
+
+/* ---------- dispatch panel (right) ---------- */
+.dispatch{position:fixed;top:76px;right:12px;width:248px;z-index:15;padding:13px 14px;max-height:calc(100vh - 190px);overflow-y:auto;scrollbar-width:thin}
+.dispatch h3{margin:0;font-size:13.5px;font-weight:900;display:flex;justify-content:space-between;align-items:center}
+.dispatch h3 button{border:0;background:transparent;color:var(--muted);font-size:15px;padding:2px 4px}
+.dispatch .body{margin-top:10px}
+.dispatch.closed .body{display:none}
+.dispatch.closed{width:auto}
+.ctl{margin-bottom:12px}
+.ctl .lab{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:4px}
+.ctl .lab output{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:var(--accent);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--accent);height:22px;margin:0}
+.sec-label{font-size:11px;color:var(--faint);font-weight:800;letter-spacing:.06em;margin:12px 0 6px}
+.products{display:flex;gap:6px;flex-wrap:wrap}
+.prod{border:1.5px solid var(--glass-line);background:rgba(255,255,255,.04);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:700;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.prod .dot{width:10px;height:10px;border-radius:50%}
+.prod.on{border-color:var(--ink);color:var(--ink)}
+.toggles{display:flex;gap:6px;flex-wrap:wrap}
+.tgl{border:1.5px solid var(--glass-line);background:rgba(255,255,255,.04);color:var(--muted);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700}
+.tgl.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.scenarios{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.scen{border:1px solid var(--glass-line);background:rgba(255,255,255,.04);color:var(--ink);border-radius:10px;padding:8px 9px;text-align:left;font-size:12px;font-weight:700;line-height:1.35}
+.scen span{display:block;font-size:10.5px;color:var(--muted);font-weight:500;margin-top:1px}
+.scen:active{border-color:var(--accent)}
+
+/* ---------- info card ---------- */
+.info-card{position:fixed;left:12px;bottom:calc(var(--bottom-lift) + 74px);z-index:18;width:264px;padding:14px 15px;display:none}
+.info-card.show{display:block}
+.info-card h3{margin:0;font-size:15px;font-weight:900;padding-right:22px}
+.info-card .st{font-size:12.5px;font-weight:800;margin-top:3px}
+.info-card .rows{margin-top:9px;display:flex;flex-direction:column;gap:5px}
+.info-card .row{display:flex;justify-content:space-between;font-size:12.5px}
+.info-card .row span{color:var(--muted)}
+.info-card .row b{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700}
+.info-card .btns{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap}
+.info-card .btns .btn{padding:7px 12px;font-size:12.5px}
+.info-close{position:absolute;top:9px;right:11px;border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1}
+
+/* ---------- data drawer ---------- */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,94vw);z-index:30;background:var(--surface);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(0,0,0,.5);transform:translateX(105%);transition:transform .32s ease;display:none;flex-direction:column}
+.drawer.show{display:flex}
+.drawer.open{transform:none}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:15px 16px 10px;border-bottom:1px solid var(--line)}
+.drawer-head h2{margin:0;font-size:15px;font-weight:900}
+.drawer-head button{border:0;background:transparent;color:var(--muted);font-size:19px}
+.drawer-body{overflow-y:auto;padding:14px 16px calc(var(--sab) + 36px);scrollbar-width:thin}
+.drawer-body h3{margin:18px 0 8px;font-size:13.5px;font-weight:900}
+.drawer-body h3:first-child{margin-top:0}
+.drawer-body .hint{font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 8px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi .label{font-size:11px;color:var(--muted);font-weight:700}
+.kpi .value{font-size:20px;font-weight:700;line-height:1.25;margin-top:1px}
+.kpi .sub{font-size:11px;color:var(--faint);margin-top:1px}
+.kpi.warn .value{color:var(--amber)} .kpi.bad .value{color:var(--red)} .kpi.good .value{color:var(--accent)}
+.orderbar{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+.orderbar .row{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;flex-wrap:wrap}
+.orderbar .row span{color:var(--muted);font-weight:600}
+.progress{height:9px;background:var(--line);border-radius:99px;margin-top:8px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);width:0%;transition:width .4s}
+.done-banner{display:none;margin-top:9px;background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:12.5px;border-radius:9px;padding:8px 10px;text-align:center}
+.done-banner.show{display:block}
+/* ---------- R10 打包轮：订单队列 / 班次日报 / 新手速览 / 精益看板 ---------- */
+.qrow{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin-top:7px;font-size:12.5px;font-weight:600}
+.qrow .dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+.qrow .qmeta{color:var(--muted);font-size:11.5px;font-weight:600}
+.trow{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:7px 11px;margin-top:6px;font-size:12.5px;font-weight:600}
+.trow .tmeta{margin-left:auto;color:var(--muted);font-size:11.5px;font-weight:600;white-space:nowrap}
+.trow.done{border-color:var(--green)}
+.trow.done>span:first-child{color:var(--green)}
+/* R32：经营挑战进度条（当前值/目标值与判定同源，宽度由 renderChal32 按比例写） */
+.cbar{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:5px}
+.cbar>i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
+.trow.done .cbar>i{background:var(--green)}
+/* R32：全局命令面板（桌面居中浮层；≤900px 改底部弹出层，贴底走 --bottom-lift、热区 ≥44px） */
+.cmdk{position:fixed;inset:0;z-index:1200;display:none}
+.cmdk.open{display:block}
+.cmdk-bg{position:absolute;inset:0;background:rgba(10,16,20,.45)}
+.cmdk-box{position:absolute;left:50%;top:12%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--glass-line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.cmdk-box input{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-size:16px;font-weight:600;padding:15px 16px;outline:none}
+.cmdk-list{max-height:46vh;overflow-y:auto;padding:6px}
+.cmdk-item{display:flex;align-items:center;gap:9px;width:100%;box-sizing:border-box;text-align:left;border:0;background:transparent;color:var(--ink);border-radius:10px;padding:11px 12px;min-height:44px;font-size:13.5px;font-weight:600;cursor:pointer}
+.cmdk-item .ck{flex:none;font-size:10.5px;font-weight:800;color:var(--accent);border:1px solid var(--accent);border-radius:99px;padding:2px 7px}
+.cmdk-item .cm{margin-left:auto;color:var(--muted);font-size:11.5px;font-weight:600;white-space:nowrap}
+.cmdk-item.sel{background:var(--accent-soft)}
+.cmdk-empty{padding:16px 14px;color:var(--muted);font-size:13px;font-weight:600}
+.cmdk-flash{animation:cmdkFlash 1.4s ease-out}
+@keyframes cmdkFlash{0%,60%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+@media (max-width:900px){
+  .cmdk-box{left:8px;right:8px;top:auto;bottom:var(--bottom-lift);transform:none;width:auto}
+  .cmdk-list{max-height:52vh}
+}
+.qrow .qdue{margin-left:auto;text-align:right;white-space:nowrap}
+.qrow .qdue.over{color:var(--red)}
+.qrow .qdue.warn{color:var(--amber)}
+/* R12：当前订单卡交期倒计时预警色（renderKpis 按剩余分钟切换） */
+.due-warn{color:var(--amber)} .due-over{color:var(--red)}
+/* R12：ECO 开关开启态（与 .tgl.on 同口径） */
+.btn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+/* R13：调度台原料供应预警行（状态色由 renderKpis 按 rawAlertState 切换 ok/warn/critical/stockout） */
+.supply-alert{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;line-height:1.5;margin:-4px 0 12px}
+.supply-alert.ok{color:var(--muted)}
+.supply-alert.warn{border-color:var(--amber);color:var(--amber);background:var(--amber-soft)}
+.supply-alert.critical,.supply-alert.stockout{border-color:var(--red);color:var(--red);background:var(--red-soft)}
+.qrow .qx{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;width:26px;height:26px;flex:0 0 auto;font-size:12px;line-height:1}
+/* R15：批次追溯输入与谱系时间线 */
+.trace-input{background:var(--surface2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 12px;font-size:13px;flex:1 1 130px;min-width:120px;font-family:inherit}
+.trace-chip{border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700}
+.trace-chip:active{border-color:var(--accent)}
+.gene{border:1px solid var(--line);border-radius:12px;background:var(--surface2);padding:11px 13px}
+.gene h4{margin:0 0 8px;font-size:13.5px;font-weight:900}
+.gene .gnode{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.gene .gnode:first-of-type{border-top:0}
+.gene .gt{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--faint);font-weight:700;white-space:nowrap;padding-top:2px;min-width:74px}
+.gene .gb{font-size:12.5px;line-height:1.55;min-width:0}
+.gene .gb b{font-weight:800}
+.gene .gb .sub{color:var(--muted);font-size:11.5px}
+.qempty{color:var(--muted);font-size:12.5px;font-weight:600;padding:8px 2px 2px}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lean li{margin-bottom:4px}
+.lean .stchip{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-right:6px;background:var(--accent-soft);color:var(--accent)}
+.lean .stchip.doing{background:var(--amber-soft);color:var(--amber)}
+.lean .stchip.todo{background:rgba(255,255,255,.07);color:var(--muted)}
+.onboard{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(4,8,6,.55);padding:16px}
+.onboard.show{display:flex}
+.onboard .ob-card{max-width:520px;width:100%;border-radius:18px;padding:22px 22px 18px;position:relative;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+.onboard h2{margin:0 30px 6px 0;font-size:19px;font-weight:900}
+.onboard p{margin:0 0 10px;color:var(--muted);font-size:13px;line-height:1.65}
+.onboard ol{margin:0 0 14px;padding-left:20px;font-size:13.5px;line-height:1.8}
+.onboard .ob-btns{display:flex;gap:8px;flex-wrap:wrap}
+.onboard .ob-resume{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:rgba(47,191,143,.13);border:1px solid rgba(47,191,143,.45);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.5}
+.onboard .ob-close{position:absolute;top:10px;right:12px;border:0;background:transparent;color:var(--muted);font-size:18px}
+.done-banner.show{display:block}
+.settle-note{display:none;margin-top:8px;font-size:11.5px;color:var(--muted);line-height:1.5}
+.settle-note.show{display:block}
+.chart-wrap svg{width:100%;height:auto;display:block}
+.t60chart{margin:10px 0 2px}
+.t60chart .t60ttl{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:700;margin-bottom:2px}
+.t60chart .t60ttl span:last-child{color:var(--faint);font-weight:600;font-size:11.5px}
+.t60chart svg{width:100%;height:auto;display:block}
+.t60chart circle{cursor:pointer}
+.t60chart circle:hover{stroke:var(--ink);stroke-width:1.5}
+.axis-note{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);font-weight:600;margin-top:4px}
+.econ{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dcell{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.dcell .l{font-size:11px;color:var(--muted);font-weight:700}
+.dcell .v{font-size:15px;font-weight:700;margin-top:1px}
+.ledger{width:100%;border-collapse:collapse;font-size:12.5px}
+.ledger th{font-size:11px;color:var(--muted);font-weight:700;text-align:right;padding:4px 6px;white-space:nowrap}
+.ledger th:first-child{text-align:left}
+.ledger td{padding:8px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.ledger td:first-child{text-align:left;font-weight:700}
+.ledger td .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
+.ledger tr.cur td{background:var(--surface2)}
+.ledger td.pos{color:var(--accent);font-weight:700}
+.ledger td.neg{color:var(--red);font-weight:700}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.log li{font-size:12.5px;line-height:1.5;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:8px 11px;display:flex;gap:9px}
+.log .t{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--faint);font-weight:700;white-space:nowrap;padding-top:1px}
+.log li.bad{border-color:var(--red);background:var(--red-soft)}
+.log li.good{border-color:var(--accent);background:var(--accent-soft)}
+
+/* ---------- modal ---------- */
+.modal-overlay{position:fixed;inset:0;background:rgba(4,8,6,.6);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+.modal-overlay.show{display:flex}
+.modal{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:430px;width:100%;padding:20px;box-shadow:var(--shadow)}
+.modal h3{margin:0 0 8px;font-size:16px;font-weight:900}
+.modal p{font-size:13px;line-height:1.65;color:var(--muted);margin:0}
+.modal p b{color:var(--ink)}
+.modal-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.modal-btns .btn{background:var(--surface2);border-color:var(--line)}
+.modal-btns .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+.tour-cap{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom-lift) + 76px);z-index:17;width:min(600px,calc(100vw - 24px));padding:12px 14px;display:none;gap:12px;align-items:center}
+.tour-cap.demo .tc-btns{display:none}
+.tour-cap.show{display:flex}
+.tc-main{flex:1;min-width:0}
+.tc-title{font-size:14px;font-weight:900;color:var(--accent)}
+.tc-text{font-size:12.5px;line-height:1.55;color:var(--ink);margin-top:2px}
+.tc-btns{display:flex;flex-direction:column;gap:6px}
+.tc-btns .btn{padding:7px 12px;font-size:12px;white-space:nowrap}
+/* ---------- R17 大屏总览模式（body.big-mode） ----------
+   进入后全部操作面板隐藏（顶栏/KPI 条/调度台/控制台/唤回钮/提示片/信息卡/巡游字幕/
+   换型横幅/画质提示/数据抽屉），只留全屏 3D + 顶部大字 KPI 带 .big-band。
+   实现只切 body.big-mode 一个类：面板各自的显隐状态（R6 独立隐藏/UIPREFS/抽屉开关）
+   一律不改写，退出即原样恢复；KPI 带数据由 renderBigBand 读与主台账同一批状态量，
+   随 renderKpis 既有 8 帧节奏刷新。环视由 updateCamera 的 bigOrbitStep 沿巡游曲线
+   低速推进（无解说停留），进入不暂停生产。 */
+.big-band{position:fixed;top:0;left:0;right:0;z-index:40;display:none;padding:calc(env(safe-area-inset-top, 0px) + 14px) 22px 12px;background:rgba(7,12,10,.88);border-bottom:1px solid var(--glass-line);box-shadow:var(--shadow);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+body.big-mode .big-band{display:block}
+body.big-mode .topbar,body.big-mode .kpi-strip,body.big-mode .dispatch,body.big-mode .control-bar,body.big-mode .show-stack,body.big-mode .hint-chip,body.big-mode .info-card,body.big-mode .tour-cap,body.big-mode .co-banner,body.big-mode .quality-notice,body.big-mode .drawer{display:none !important}
+.bb-main{display:flex;gap:14px 34px;flex-wrap:wrap;align-items:flex-end}
+.bb-main2{margin-top:10px;padding-top:10px;border-top:1px dashed var(--glass-line)}
+.bb-main2 .bb-item .v.bad{color:var(--red)}
+.bb-item{min-width:0}
+.bb-item .l{font-size:12px;color:var(--muted);font-weight:800;letter-spacing:.05em}
+.bb-item .v{font-size:31px;font-weight:900;line-height:1.18;white-space:nowrap}
+.bb-item .v.mid{font-size:21px;padding-bottom:3px}
+.bb-item .v.bad{color:var(--red)} .bb-item .v.warn{color:var(--amber)}
+.bb-alert{display:none;margin-top:9px;border-radius:10px;padding:8px 13px;font-size:14.5px;font-weight:800;line-height:1.5}
+.bb-alert.show{display:block}
+.bb-alert.warn{border:1px solid var(--amber);background:var(--amber-soft);color:var(--amber)}
+.bb-alert.bad{border:1px solid var(--red);background:var(--red-soft);color:var(--red)}
+.bb-hint{margin-top:8px;font-size:11.5px;color:var(--faint);font-weight:600}
+@media (max-width:900px){
+  .big-band{padding:calc(env(safe-area-inset-top, 0px) + 10px) 14px 9px}
+  .bb-main{gap:8px 20px}
+  .bb-item .v{font-size:20px}
+  .bb-item .v.mid{font-size:15px;padding-bottom:2px}
+  .bb-alert{font-size:12.5px;padding:6px 10px}
+}
+.fallback{display:none;position:fixed;inset:0;z-index:50;background:var(--bg);color:var(--ink);padding:40px 22px;font-size:15px;line-height:1.8;text-align:center}
+.fallback.show{display:block}
+/* 建场加载态：buildScene 已移至 DOMContentLoaded 后异步执行（见文末 bootFactory），
+   建场期间显示此极简提示，建好自动淡出移除；页面 chrome（顶栏/控制条）在建场前即可见可读。 */
+.build-loading{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;pointer-events:none}
+.build-loading.show{display:flex}
+.build-loading .bl-card{padding:13px 20px;border-radius:12px;font-size:13.5px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:10px}
+.build-loading .bl-dot{width:9px;height:9px;border-radius:50%;background:var(--accent);animation:blPulse 1s ease-in-out infinite}
+@keyframes blPulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+
+@media (max-width:900px){
+  .tour-cap{bottom:auto;top:112px;flex-direction:column;align-items:stretch;gap:8px}
+  .tc-btns{flex-direction:row}
+  .tc-btns .btn{flex:1;padding:10px 12px}
+  .btn{min-height:40px}
+  /* R31 触控总规矩：≤900px 全部可点元素热区 ≥40px（与 R11 贴底 --bottom-lift 合并为一条，见 R31 节） */
+  .hbtn{min-height:40px;display:inline-flex;align-items:center}
+  .seg button{min-height:40px}
+  .prod{min-height:40px}
+  .dispatch .dispatch-hide{min-height:40px}
+  .dispatch h3 button{min-height:40px;min-width:40px}
+  input[type=range]{height:32px}
+  .sec-label{font-size:11.5px}
+  .seg button{padding:9px 11px}
+  .info-card{width:min(264px,calc(100vw - 24px))}
+  .control-bar{max-height:42vh;overflow-y:auto;overflow-x:hidden}
+  .control-bar .btn{padding:8px 11px;font-size:12.5px}
+  .control-bar .btn.primary{min-width:92px}
+  .seg{border-radius:16px}
+  .seg button{white-space:normal;text-align:center}
+  .vdiv{display:none}
+  .topbar{gap:6px;left:8px;right:8px;top:8px}
+  .title-block{padding:8px 10px}
+  .title-block p{display:none}
+  .title-block h1{font-size:13px}
+  .clock{padding:7px 8px;font-size:11px;white-space:nowrap}
+  .hbtn{padding:7px 8px;font-size:11.5px;white-space:nowrap}
+  .top-right{gap:5px}
+  .kpi-strip{top:56px;left:8px;max-width:calc(100vw - 16px)}
+  .co-banner{top:108px}
+  .dispatch{top:auto;bottom:calc(var(--bottom-lift) + 138px);max-height:46vh;width:min(224px,calc(100vw - 24px))}
+  .hint-chip{display:none}
+  .info-card{bottom:calc(var(--bottom-lift) + 138px)}
+  .mini .v{font-size:15px}
+}
+/* 超窄屏（≤560px）：顶栏再收一档——验收实证 390px 时「数据」按钮曾溢出 8px，
+   根因是标题+时钟+两颗按钮的自然总宽大于视口；这里靠标题可省略 + 全面收紧内边距解决。 */
+@media (max-width:560px){
+  .title-block{padding:7px 8px}
+  .title-block h1{font-size:12px}
+  .clock{padding:6px 7px;font-size:10.5px}
+  .hbtn{padding:6px 7px;font-size:11px}
+  .top-right{gap:4px}
+  .kpi-strip{top:50px}
+  .co-banner{top:100px}
+}
+/* 极窄屏（≤420px）：帧率是诊断开关、非关键按钮，此档隐藏以保「数据」与标题完整可点
+   （≥421px 与桌面端照常可用，功能本身未删）。时钟保留：它是状态信息且宽度可控。 */
+@media (max-width:420px){
+  #fpsBtn{display:none}
+  .clock span{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  .drawer{transition:none}
+  .control-bar,.dispatch,.panel-show{transition:none}
+  .build-loading .bl-dot{animation:none}
+}
+</style>
+</head>
+<body>
+<script>
+/* ===== 全局下拉刷新强拦截（本轮唯一改动点，勿删） =====
+ * 为什么上一轮不够：overscroll-behavior + 仅画布上的 touchmove preventDefault 只管得到
+ * 「手势从画布开始」的情况；从顶栏 / KPI 条 / 控制条 / 抽屉把手等非画布元素开始下拉时，
+ * 手势沿滚动链传到页面，仍会触发浏览器 pull-to-refresh。
+ * 本守卫在 <body> 后第一时间注册（不等建场），document 捕获阶段 + {passive:false}：
+ *  - touchstart 记录起点与命中的可滚容器（沿 DOM 上溯查 computed overflow）；
+ *  - touchmove 时：无可滚容器命中（画布/顶栏/控制条空白/信息卡等）一律 preventDefault；
+ *    命中可滚容器则仅放行其内部滚动，滚到顶继续下拉（scrollTop<=0 && dy>0）或滚到底
+ *    继续上拉（dy<0）时 preventDefault 掐断链式传导；容器本身不可滚时同样拦截。
+ *  - 画布镜头手势走 Pointer Events（initControls），与 touch 默认行为无关：
+ *    这里对画布 touchmove 的 preventDefault 不会误杀单指旋转 / 双指缩放（双指亦拦截默认）。
+ *  - window scroll 兜底归零：body 已 position:fixed，正常不会滚，万一被顶动立即拉回。 */
+(function(){
+  var startY = 0, startX = 0, active = false;
+  var scrollEl = null, scrollAxis = "y", scrollStuck = false;
+  function findScrollable(node){
+    while(node && node !== document.body && node !== document.documentElement){
+      if(node.nodeType === 1 && window.getComputedStyle){
+        try {
+          var cs = window.getComputedStyle(node);
+          var oy = cs.overflowY, ox = cs.overflowX;
+          var canY = (oy === "auto" || oy === "scroll"), canX = (ox === "auto" || ox === "scroll");
+          if(canY && node.scrollHeight > node.clientHeight + 1) return { el: node, axis: "y", stuck: false };
+          if(canX && node.scrollWidth > node.clientWidth + 1) return { el: node, axis: "x", stuck: false };
+          if(canY || canX) return { el: node, axis: canY ? "y" : "x", stuck: true };
+        } catch(err){ /* getComputedStyle 异常时按无容器处理，守卫仍会拦截 */ }
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+  document.addEventListener("touchstart", function(e){
+    if(e.touches && e.touches.length === 1){
+      active = true;
+      startY = e.touches[0].clientY; startX = e.touches[0].clientX;
+      var found = findScrollable(e.target);
+      scrollEl = found ? found.el : null;
+      scrollAxis = found ? found.axis : "y";
+      scrollStuck = found ? found.stuck : false;
+    } else { active = false; scrollEl = null; }
+  }, { passive: true, capture: true });
+  document.addEventListener("touchmove", function(e){
+    if(!e.cancelable) return;
+    if(!e.touches || e.touches.length !== 1 || !active){ e.preventDefault(); return; }
+    var dy = e.touches[0].clientY - startY, dx = e.touches[0].clientX - startX;
+    if(!scrollEl || scrollStuck){ e.preventDefault(); return; }
+    if(scrollAxis === "x"){
+      if(Math.abs(dy) > Math.abs(dx)){ if(dy > 0) e.preventDefault(); return; }
+      if(scrollEl.scrollLeft <= 0 && dx > 0) e.preventDefault();
+      else if(scrollEl.scrollLeft + scrollEl.clientWidth >= scrollEl.scrollWidth - 1 && dx < 0) e.preventDefault();
+      return;
+    }
+    if(scrollEl.scrollTop <= 0 && dy > 0) e.preventDefault();
+    else if(scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 1 && dy < 0) e.preventDefault();
+  }, { passive: false, capture: true });
+  window.addEventListener("scroll", function(){
+    if(window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+  }, { passive: true });
+})();
+</script>
+<div id="scene-wrap" aria-label="3D 工厂场景"></div>
+<div class="build-loading" id="buildLoading" role="status" aria-live="polite"><div class="bl-card glass"><span class="bl-dot"></span>工厂搭建中…</div></div>
+
+<!-- ======= TOP ======= -->
+<div class="topbar">
+  <div class="title-block glass">
+    <h1>饮料工厂 · 3D 仿真</h1>
+    <p id="titleSub">罐区 → 调配 → 杀菌 → 灌装 → 包装码垛 → 立体仓库 → 月台出货</p>
+  </div>
+  <div class="top-right">
+    <div class="clock glass mono" id="clock">第 1 天 <span>·</span> 08:00</div>
+    <button class="hbtn" id="fpsBtn" title="帧率显示开关（默认关，位置与用法见数据抽屉的交接文档）">帧率：关</button>
+    <button class="hbtn" id="cmdkBtn" title="全局命令面板：搜索全部功能、机位、导览站、产品与批次号（Ctrl/⌘ + K）">🔍 搜功能</button>
+    <button class="hbtn" id="drawerBtn">📊 数据</button>
+  </div>
+</div>
+
+<!-- ======= KPI MINI STRIP ======= -->
+<div class="kpi-strip">
+  <div class="mini glass good"><div class="l">累计产量</div><div class="v mono" id="mTotal">0</div></div>
+  <div class="mini glass"><div class="l">当前产能 · 瓶/时</div><div class="v mono" id="mRate">0</div></div>
+  <div class="mini glass" id="mBneckCard"><div class="l">当前瓶颈</div><div class="v" id="mBneck" style="font-size:15px;padding-top:2px">—</div></div>
+  <div class="mini glass good"><div class="l">预估利润</div><div class="v mono" id="mProfit">¥0</div></div>
+</div>
+
+<!-- ======= CHANGEOVER BANNER ======= -->
+<div class="co-banner" id="coBanner">
+  <div class="co-row"><span id="coText">🔧 换型中</span><span class="mono" id="coLeft"></span></div>
+  <div class="co-prog"><i id="coProg"></i></div>
+  <button class="res-cancel" id="resCancelBtn" title="取消排空换型预约，继续生产当前产品">取消预约</button>
+</div>
+
+<!-- ======= R92 零产出哨兵横幅（bad 级 · 点名关死闸门 · 只提示不自动开线） ======= -->
+<div class="co-banner gate-banner92" id="gateBanner92" role="alert">
+  <div class="co-row"><span id="gateBanner92Text">🚨 零产出哨兵</span><span class="mono" id="gateBanner92Sub">R92</span></div>
+</div>
+
+<!-- ======= R4 画质降级提示（自动降级时出现，可手动恢复） ======= -->
+<div class="quality-notice glass" id="qualityNotice" role="status"><span id="qualityMsg">已自动降低画质保流畅</span><button class="btn" id="qualityRestoreBtn">恢复高画质</button></div>
+
+<!-- ======= R17 大屏总览 KPI 带（body.big-mode 时显示，数据与主台账同源，renderBigBand 刷新） ======= -->
+<div class="big-band" id="bigBand" role="status" aria-label="大屏总览">
+  <div class="bb-main">
+    <div class="bb-item"><div class="l">当前产品</div><div class="v" id="bbProduct">—</div></div>
+    <div class="bb-item"><div class="l">累计产量 · 瓶</div><div class="v mono" id="bbTotal">0</div></div>
+    <div class="bb-item"><div class="l">OEE 综合效率</div><div class="v mono" id="bbOee">—</div></div>
+    <div class="bb-item"><div class="l">预估利润</div><div class="v mono" id="bbProfit">¥0</div></div>
+    <div class="bb-item"><div class="l">成品库存 · 托</div><div class="v mono" id="bbStock">0</div></div>
+    <div class="bb-item"><div class="l">在制订单 · 交期</div><div class="v mid" id="bbOrder">—</div></div>
+    <div class="bb-item"><div class="l">客户满意度</div><div class="v mono" id="bbSat">—</div></div>
+  </div>
+  <div class="bb-main bb-main2" id="bbMain2">
+    <div class="bb-item"><div class="l">双线 OEE · 当日（R52 口径）</div><div class="v mid mono" id="bbOee58">—</div></div>
+    <div class="bb-item"><div class="l">未确认紧急报警（R56）</div><div class="v mid mono" id="bbAlm58">—</div></div>
+    <div class="bb-item"><div class="l">明日需求预测（R55 · 预测值非承诺）</div><div class="v mid mono" id="bbFc58">—</div></div>
+  </div>
+  <div class="bb-alert" id="bbAlert"></div>
+  <div class="bb-hint">大屏总览 · 镜头缓慢环视中 · 生产不暂停 · 点任意处或按 Esc 退出</div>
+</div>
+
+<!-- ======= TOUR CAPTION（巡游解说字幕，文案在 TOUR_STOPS） ======= -->
+<div class="tour-cap glass" id="tourCap">
+  <div class="tc-main"><div class="tc-title" id="tcTitle">区域</div><div class="tc-text" id="tcText"></div></div>
+  <div class="tc-btns"><button class="btn" id="tcSkip">跳过 ⏭</button><button class="btn" id="tcExit">退出巡游</button></div>
+</div>
+
+<div class="hint-chip glass">拖动旋转（带惯性）· 滚轮缩放 · 右键平移 · 镜头自动避挡：顶棚/墙体/货架挡住视线时会变透明 · 点「顶棚」可切换自动/隐藏/显示</div>
+
+<!-- ======= R10 新手速览（首次打开出现，关掉即走，不持久化） ======= -->
+<div class="onboard" id="onboard">
+  <div class="ob-card glass">
+    <button class="ob-close" id="obClose" aria-label="关闭速览">✕</button>
+    <h2>60 秒看懂这座工厂</h2>
+    <p>这是一座完整饮料工厂的 3D 仿真：原料从罐区进厂，调配、杀菌、灌装、包装成箱，再由无人托盘车逐托送进立体仓库、叉车在月台装车出货——账、货、车全程同源。</p>
+    <ol>
+      <li>点底部<b>「▶ 开始生产」</b>开工，顶部四格看产量 / 产能 / 瓶颈 / 利润；</li>
+      <li>点<b>「🎬 自动巡游」</b>或底部机位按钮看各工段，点任意设备出信息卡；</li>
+      <li>在右侧<b>调度台</b>换产品（可选排空后换型，不报废在制）、调速度、排订单队列；</li>
+      <li>点右上<b>「📊 数据」</b>看账本、班次日报、质检抽检、物流播报与真机性能。</li>
+    </ol>
+    <div class="ob-resume" id="obResume59" style="display:none">
+      <span id="obResumeTxt59">检测到可续用的存档</span>
+      <button class="btn primary" id="obResumeBtn59">↺ 继续上次进度</button>
+    </div>
+    <div class="ob-scen78" id="scen78Box" style="margin:10px 0 2px;text-align:left">
+      <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">情景剧本开局（R78 · R87 扩容 · 也可以直接开标准局）</div>
+      <p style="margin:0 0 6px;font-size:12.5px;line-height:1.6">五个预置剧本全部由既有机制拼装（季节 / 订单到达 / 供应商 / 市场 / 健康度 / 备件 / 投资购买 / 双线分工 / 成品库存预置），与标准局的差异逐条列明、数值与 CONFIG.r78 / r87 一致；开局后一切推进全走既有机制，无剧本专属后门。剧本局存档与标准局同格式互通（FSIM_SAVE v1），存档内标注剧本名。</p>
+      <div id="scen78List">剧本清单加载中…</div>
+    </div>
+    <div class="ob-btns">
+      <button class="btn primary" id="obStart">▶ 直接开工</button>
+      <button class="btn" id="obTour">🎬 先巡游一圈</button>
+      <button class="btn" id="obData">📊 打开数据</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R32 全局命令面板（索引打开时从 DOM / PRESETS / TOUR_STOPS / PRODUCTS / TRACE 现场生成，不手写清单） ======= -->
+<div class="cmdk" id="cmdk" role="dialog" aria-label="全局命令面板">
+  <div class="cmdk-bg" id="cmdkBg"></div>
+  <div class="cmdk-box">
+    <input id="cmdkInput" type="text" placeholder="搜功能 / 面板 / 机位 / 导览站 / 产品 / 批次号…" aria-label="搜索功能与数据">
+    <div class="cmdk-list" id="cmdkList"></div>
+  </div>
+</div>
+
+<!-- ======= INFO CARD ======= -->
+<div class="info-card glass" id="infoCard">
+  <button class="info-close" id="infoClose" aria-label="关闭">✕</button>
+  <h3 id="infoTitle">设备</h3>
+  <div class="st" id="infoStatus">—</div>
+  <div class="rows" id="infoRows"></div>
+  <div class="btns" id="infoBtns"></div>
+</div>
+
+<!-- ======= DISPATCH PANEL ======= -->
+<aside class="dispatch glass" id="dispatch">
+  <h3><span>调度台</span><span class="dispatch-actions"><button class="dispatch-hide" id="dispatchHideBtn" title="只隐藏调度台（控制台不受影响），唤回钮在右下角" aria-label="隐藏调度台">✕ 隐藏</button><button id="dispatchToggle" aria-label="折叠">–</button></span></h3>
+  <div class="body">
+    <div id="taskCard">
+      <div class="sec-label">新手任务链（R30 · 循序目标，完成自动打勾）<button class="dispatch-hide" id="taskHideBtn" title="隐藏任务链（进度保留，可在数据抽屉设置处重新显示）" aria-label="隐藏新手任务链">✕ 隐藏</button></div>
+      <div id="taskList"></div>
+      <p class="hint" id="taskDoneLine" style="margin:6px 2px 0">进度 0 / 10 · 判定全挂既有事件（订单结算 / 交接班 / 换型 / 告警确认 / 保养完成 / 波次 / 导出 / 大屏 / 投资完工 / 日报归档），完成时刻记入生产日志，进度随存档导出/导入不丢失。</p>
+    </div>
+    <div id="chalCard">
+      <div class="sec-label">经营挑战 · 第二季（R32 · 硬目标，与新手链分开计完成度）<button class="dispatch-hide" id="chalHideBtn" title="隐藏经营挑战（进度保留，可在数据抽屉设置处重新显示）" aria-label="隐藏经营挑战">✕ 隐藏</button></div>
+      <div id="chalList"></div>
+      <p class="hint" id="chalDoneLine" style="margin:6px 2px 0">进度 0 / 7 · 每条判定只读既有数据源（日报归档 / 告警处置 / 现金账 / ESG / 投资与产线状态），进度条是当前值 / 目标值；完成时刻记入生产日志并进经营复盘归因，进度随存档导出/导入不丢失。</p>
+    </div>
+    <div id="chalCard64">
+      <div class="sec-label">经营挑战 · 第三季（R64 · 挂 R52–R56 新系统，与第二季分开计完成度）</div>
+      <div id="chalList64"></div>
+      <p class="hint" id="chalDoneLine64" style="margin:6px 2px 0">进度 0 / 4 · 四条判定全挂既有数据源与结算点（单班 OEE = R52 子账在班次交接点做差判定 / 报警纪律 = R56 报警账 / 覆盖安全 = R54 覆盖口径在日报归档点判定 / 预测达标 = R55 回测），阈值在 CONFIG.r64，进度随存档导出/导入不丢失。</p>
+    </div>
+    <div id="chalCard75">
+      <div class="sec-label">经营挑战 · 第四季（R75 · 挂 R50–R74 新系统，与前两季分开计完成度）</div>
+      <div id="chalList75"></div>
+      <p class="hint" id="chalDoneLine75" style="margin:6px 2px 0">进度 0 / 4 · 四条判定全挂既有台账与结算点（月度达标 = R50 四项目标按 R72 月界在已结束月份结算 / 供应商纪律 = R74 近 30 日记分卡窗口甲乙合计、样本 ≥5 才判定 / 罐组卫生 = R73 分罐 CIP 台账按 7 个生产日一周逐罐判定 / 预测进步 = R70 精度台账滚动 7 日 MAPE 较首个达标窗口降 ≥20 个百分点、基线值卡面留存），阈值在 CONFIG.r75，进度与基线随存档导出/导入不丢失。</p>
+    </div>
+    <div id="chalCard85">
+      <div class="sec-label">经营挑战 · 第五季（R85 · 挂 R76–R84 新系统，与前四季分开计完成度）</div>
+      <div id="chalList85"></div>
+      <p class="hint" id="chalDoneLine85" style="margin:6px 2px 0">进度 0 / 4 · 四条判定全挂既有台账读数时汇算、窗口均为近 7 个生产日（履约达标 = R79 满足率 d7 窗、到期订单 ≥5 单才判定 / 报警治理 = R77 逐次触发日志按来源计重复、通过触发 ≥10 次才判定 / 现金纪律 = R29 归档现金逐点最低 + R80 展望最低点双判据 / 档案完整 = R76 档案九节点齐全率、完成批次 ≥1 批才判定），阈值在 CONFIG.r85，进度随存档导出/导入不丢失。</p>
+    </div>
+    <div class="sec-label">上游产品（调配 → 杀菌当前产什么 · 运行中切换可选立即换型 / 排空后换型）</div>
+    <div class="products" id="products"></div>
+    <div class="sec-label">双线分工（R36 · 两条线各选一个产品 · 各自单独换型）</div>
+    <div id="lineProd36"></div>
+    <p class="hint" style="margin:6px 2px 0">每条线只抽自己产品的无菌罐分区：分区没料时该线显示「等料」停等，绝不偷抽别的产品。上游一次只产一种产品、灭菌后进该产品分区——要给某产品补料，把上游切到该产品即可，两条线不用停。两条线也能同选一个产品合力赶单；给一条线换产品只停那一条线。</p>
+    <div class="sec-label">灭菌队列（R37 · 共享瓶颈看清：谁在灭菌 / 谁在排队 / 哪条线快断供）</div>
+    <div id="sterQueue37"></div>
+    <p class="hint" style="margin:6px 2px 0">批次段 = 一批调配料出料后在灭菌队列中的份额（先进先出消耗，与灭菌队列池同源守恒）。排队规则：先到先服务；但某产品对应产线已等料、或其分区预计断供 ≤ 12 分钟时，该产品批次可优先上链——每次插队都写生产日志并留痕（见下方计数），不静默插队。预计断供口径 = 该产品无菌分区余量 ÷ 该线当前灌装速率（满速口径；线停/换型/故障时标「未在消耗」不外推）。</p>
+    <div class="sec-label">排产建议（R38 · 只建议：订单临期 / 无菌水位 / 灭菌队列三件一起看）</div>
+    <div id="schedCard38"></div>
+    <p class="hint" style="margin:6px 2px 0">建议综合订单队列（产品 / 缺口 / 剩余交期与 ¥12/分罚金风险）、两条线当前产品与状态、各产品无菌料水位与灭菌在途量、灭菌队列长度逐线打分（权重在 CONFIG.r38）。「采纳」只把该线选品预置好（双线分工卡上虚线描边标出），不自动换型、不自动下单——点该线产品按钮后才走既有换型流程。某产品无菌料为空且灭菌队列已长时硬拦截不建议，并把缺料数字写明。建议方向每次变化都进生产日志可复盘。</p>
+    <div class="sec-label">产线参数</div>
+    <div class="ctl">
+      <div class="lab"><label for="fillerRange">灌装速度 / 线</label><output id="fillerOut">800 瓶/分</output></div>
+      <input type="range" id="fillerRange">
+    </div>
+    <div class="ctl">
+      <div class="lab"><label>开启产线</label><output id="lineOut">2 条</output></div>
+      <div class="seg" id="lineSeg" role="group" aria-label="开启产线数量"><!-- 按钮由 JS 按 CONFIG.lineCount 动态生成，勿在此写死 --></div>
+    </div>
+    <div class="ctl">
+      <div class="lab"><label for="tankRange">调配罐数量</label><output id="tankOut">2 台</output></div>
+      <input type="range" id="tankRange">
+    </div>
+    <div class="ctl">
+      <div class="lab"><label for="sterRange">杀菌产能 UHT</label><output id="sterOut">1,600 瓶/分</output></div>
+      <input type="range" id="sterRange">
+    </div>
+    <div class="ctl">
+      <div class="lab"><label for="supplyRange">原料供应速度</label><output id="supplyOut">1,600 瓶/分</output></div>
+      <input type="range" id="supplyRange">
+    </div>
+    <div class="supply-alert ok" id="rawAlert" role="status">原料库存：液位 — · 预计耗尽 —</div>
+    <div class="sec-label">原料市场与采购（价格波动 · 按现价计价）</div>
+    <div class="ctl">
+      <div class="lab"><label>原料现价（指数 · 当日均价）</label><output id="mktOut">—</output></div>
+      <svg id="mktSpark" viewBox="0 0 100 28" preserveAspectRatio="none" style="width:100%;height:28px;display:block;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:8px" aria-label="原料价格近 N 期走势"><line x1="0" y1="14" x2="100" y2="14" stroke="#2a3530" stroke-width="0.6"/><polyline id="mktLine" fill="none" stroke="#f5a623" stroke-width="1.4" points=""/></svg>
+      <div class="lab" style="margin-top:7px"><label>补料量（下一次下单生效）</label><output id="fillModeOut">补满</output></div>
+      <div class="toggles" id="fillModeSeg">
+        <button class="tgl on" data-fillmode="full">补满</button><button class="tgl" data-fillmode="half">补一半</button><button class="tgl" data-fillmode="emergency">仅应急</button>
+      </div>
+      <div class="lab" style="margin-top:7px"><label>供应商（R35 · 下一次下单生效）</label><output id="supOut35">甲 · 标准价 ×1.00 · 提前期 18 分</output></div>
+      <div class="toggles" id="supSeg35">
+        <button class="tgl on" data-sup="a">甲 · 标准可靠</button><button class="tgl" data-sup="b">乙 · 低价（×0.88 · 慢/波动）</button>
+      </div>
+      <button class="btn" id="orderRawBtn" style="width:100%;justify-content:center;margin-top:7px">🚚 立即下单补料（按现价 · 罐车提前期 18 分）</button>
+      <div class="supply-alert ok" id="rawAdvice" role="status" style="margin:8px 0 0">采购建议：—</div>
+      <p class="hint" id="mktBuys" style="margin:6px 2px 0">采购落账：罐车卸料完成时按实到量 × 当期指数计价进成本台账。生产侧变动成本已扣除原料部分，两边合起来才是完整原料账（指数 1.00 时与旧口径一致）。</p>
+    </div>
+    <div class="ctl">
+      <div class="lab"><label for="orderRange">订单目标</label><output id="orderOut">30,000 瓶</output></div>
+      <input type="range" id="orderRange">
+    </div>
+    <div class="ctl">
+      <button class="btn" id="enqueueBtn" style="width:100%;justify-content:center">＋ 把当前产品 + 目标加入订单队列</button>
+      <p class="hint" style="margin:6px 2px 0">R10 多订单排队：当前单完成后自动接下一单（同产品免换型、异产品自动走换型）。R12 交期：按订单量与当前产能（名义瓶颈 × 1.5 富余）自动核定，当前单与队列单都有倒计时，剩余不足 60 分钟变黄、逾期变红，逾期完成按 ¥12/分钟计延误罚金从利润扣（台账单列）。</p>
+    </div>
+    <div class="ctl">
+      <div class="lab"><label>客户满意度（R18 声誉回路）</label><output id="satOut">85 / 100</output></div>
+      <div style="height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden"><div id="satBar" style="height:100%;width:85%;background:#2fbf8f;border-radius:4px;transition:width .4s"></div></div>
+      <p class="hint" id="satNote" style="margin:6px 2px 0">满意度由近 12 单按时率、近 40 次抽检合格率与延误罚金滚动计算；它调制客户新单的到达间隔与规模——口碑好来单更密更大，口碑差来单稀疏。客户新单自动入队（与手动入队同一队列）。</p>
+    </div>
+    <div class="ctl">
+      <div class="lab"><label>产品组合建议（R26 · 只建议，不动手）</label></div>
+      <div class="supply-alert ok" id="mixText" role="status">样本不足：尚无日报归档。</div>
+      <button class="btn" id="mixAdoptBtn" style="width:100%;justify-content:center;margin-top:7px">采纳建议（设为下一次手动下单默认）</button>
+      <p class="hint" style="margin:6px 2px 0">综合近 7 天日报归档的单瓶毛利、分产品按时交付（满意度贡献）、在库平均库龄（周转）与当前库存水位打分；归档不足 2 天如实显示样本不足。点「采纳」只把建议产品设为下一次手动下单的默认选中——不自动下单、不自动换型，入队后默认即消费恢复。</p>
+    </div>
+    <div class="sec-label">季节（R29 · 需求与价格季节因子）</div>
+    <div class="ctl">
+      <div class="lab"><label>当前季节</label><output id="seasonOut">—</output></div>
+      <p class="hint" id="seasonFactors" style="margin:6px 2px 0">季节因子：需求 ×— · 价格目标 ×—（夏季旺季量价齐升、冬季回落，曲线参数在 CONFIG.r29.season；与满意度/促销/爆单因子在订单生成处叠乘，最近一单的因子明细在数据抽屉「资金与现金流」上方小字与 window.__r29().factors 可查）。</p>
+    </div>
+    <div class="sec-label">资金与贷款（R29）</div>
+    <div class="ctl">
+      <div class="lab"><label>现金余额</label><output id="cashOut">—</output></div>
+      <div class="lab" style="margin-top:7px"><label>贷款档位</label><output id="loanTierOut">¥300,000 · 60 天</output></div>
+      <div class="toggles" id="loanTierSeg">
+        <button class="tgl" data-tier="0">¥10 万 · 30 天</button><button class="tgl on" data-tier="1">¥30 万 · 60 天</button><button class="tgl" data-tier="2">¥60 万 · 90 天</button>
+      </div>
+      <button class="btn" id="loanBtn" style="width:100%;justify-content:center;margin-top:7px">🏦 申请贷款（先看条款 · 确认才到账）</button>
+      <p class="hint" id="loanNote" style="margin:6px 2px 0">现金账是汇总层：期初现金 + 累计利润 + 净借款 + 应付未付利息，全部收支仍走既有台账（口径不变）。利息按仿真日计提进成本台账；到期自动还款（先息后本），还款不把余额压过授信下限 ¥−150,000，不足转逾期（利率 ×1.5、禁新贷、有钱优先补还）。</p>
+    </div>
+    <div class="sec-label">扰动</div>
+    <div class="toggles">
+      <button class="tgl on" id="faultTgl">⚠ 随机故障：开</button>
+      <button class="tgl" id="cipTgl">🧼 CIP 清洗：关</button>
+    </div>
+    <div class="sec-label">关键备件（故障维修的命脉）</div>
+    <div class="ctl">
+      <div class="lab"><label>备件库存</label><output id="spareOut">3 件 · 已领用 0 件</output></div>
+      <button class="btn" id="spareBtn" style="width:100%;justify-content:center">🔩 补 1 件备件（¥350 · 计入成本）</button>
+      <p class="hint" style="margin:6px 2px 0">有备件：故障走标准时长并领用 1 件。缺货：时长 ×2.2 + 紧急采购费 ¥1,200（均进成本台账），维修工在现场等备件。MTBF / MTTR 与备件消耗在数据抽屉「设备可靠性与备件」看。</p>
+    </div>
+    <div class="sec-label">预测性维护（健康度预警）</div>
+    <div class="ctl">
+      <div class="lab"><label>设备健康度</label><output id="pmOut">—</output></div>
+      <div class="supply-alert ok" id="pmAlert" role="status">健康度监控中：关键设备暂无预警。</div>
+      <button class="btn" id="pmBtn" style="width:100%;justify-content:center">🛠 保养最低健康度设备（停机 4 分 · ¥450）</button>
+      <p class="hint" style="margin:6px 2px 0">健康度随运行负荷衰减：跌破 70 先黄字预警，跌到 28 会劣化成故障（走备件维修链、修后只回 72）；预警期点保养即可停机短修、恢复到 100 免于故障。保养不耗备件，费用计入当前产品成本。在 3D 里点中设备也能看健康度并单独保养。</p>
+    </div>
+    <div class="sec-label">仓库扩容投资（R20）</div>
+    <div class="ctl">
+      <div class="lab"><label>货架货位</label><output id="expOut">99 位 · 3 排</output></div>
+      <div class="supply-alert ok" id="expAlert" role="status">仓库容量充足：货架 3 排共 99 个货位。</div>
+      <button class="btn" id="expBtn" style="width:100%;justify-content:center">🏗 扩容一排货架（+33 位 · ¥48,000 · 工期 240 分）</button>
+      <p class="hint" style="margin:6px 2px 0">点按钮先弹确认（费用与工期明示，确认后才扣款）：费用计入当前产品成本台账并进当日日报；施工走仿真时钟，期间新排区域有围挡与施工人员、新货位不可用；完工后新增一整排货架（逐货位账本 / FIFO / 批次谱系自动兼容）。最多扩容 2 次（上限 165 位），参数在 CONFIG.r20。</p>
+    </div>
+    <div class="sec-label">产能扩容投资（R36 · 双线定版）</div>
+    <div class="ctl">
+      <div class="lab"><label>灌装线</label><output id="line4Out">2 条 · 双线定版</output></div>
+      <div class="supply-alert ok" id="line4Alert" role="status">R36 定版：全厂固定 2 条灌装线、各自独立选产品，不再提供第 4 条线投资（旧存档里已建的线在导入时自动迁移为双线）。</div>
+      <button class="btn" id="line4Btn" style="width:100%;justify-content:center" disabled>🏭 双线定版 · 无扩线投资</button>
+      <p class="hint" style="margin:6px 2px 0">产能靠双线分工（两条线可同跑一个产品合力赶单，也可各跑一个产品并行）与灌装速度调节，不再靠加线。码垛机高速化改造（下一项）仍可投资。</p>
+    </div>
+    <div class="sec-label">码垛能力扩容（R24 · 码垛机高速化改造）</div>
+    <div class="ctl">
+      <div class="lab"><label>码垛机额定速率</label><output id="palUpOut">460 箱/分 · 未改造</output></div>
+      <div class="supply-alert ok" id="palUpAlert" role="status">码垛能力：双线峰值 267 箱/分下运力比 1.72，尚有富余；满负荷或提灌装速度后可再评估高速化改造。</div>
+      <button class="btn" id="palUpBtn" style="width:100%;justify-content:center">⚙ 码垛机高速化改造（¥68,000 · 工期 300 分）</button>
+      <p class="hint" style="margin:6px 2px 0">点按钮先弹确认（费用与工期明示，确认后才扣款）：费用计入当前产品成本台账并进当日日报；改造走仿真时钟，期间码垛机停机施工（围挡 + 施工人员在场），成品箱在进料段如实积压（进料缓冲与瓶账可见、告警中心同步提示），不会瞬间切换；完工后额定速率 460 → 640 箱/分，对双线峰值 267 箱/分的运力比回到 2.40。只许改造一次，参数在 CONFIG.r24.palletUpgrade。选改造而非加第二台的理由见交接文档 R24 节（不破坏现有物流拓扑）。</p>
+    </div>
+    <div class="sec-label">灭菌能力扩容（R37 · 第二灭菌链）</div>
+    <div class="ctl">
+      <div class="lab"><label>灭菌链</label><output id="ster2Out">1 条 · 单链</output></div>
+      <div class="supply-alert ok" id="ster2Alert" role="status">单链灭菌：调配批次逐个排队过灭菌（见上方「灭菌队列」），双产品并行时这里就是全厂瓶颈。</div>
+      <button class="btn" id="ster2Btn" style="width:100%;justify-content:center">🌡 新建第二灭菌链（¥95,000 · 工期 300 分）</button>
+      <p class="hint" style="margin:6px 2px 0">点按钮先弹确认（费用与工期明示，确认后才扣款）：费用计入当前产品成本台账并进当日日报、现金账同源；施工走仿真时钟，期间灭菌区旁有围挡与施工人员（第一链照常生产）；完工后两条链可同时各处理一个批次，预热/均质/灭菌/冷却参数仍按产品走既有工艺，CIP 按链独立（一链清洗另一链照常）。只许建一次，参数在 CONFIG.r37.ster2。</p>
+    </div>
+    <div class="sec-label">排班与人力（R22 · 白/夜班各三档）</div>
+    <div class="ctl">
+      <div class="lab"><label>白班排班</label><output id="staffDayOut">标准</output></div>
+      <div class="toggles">
+        <button class="tgl" data-staff-day="lean">精简</button><button class="tgl on" data-staff-day="standard">标准</button><button class="tgl" data-staff-day="reinforced">加强</button>
+      </div>
+      <div class="lab" style="margin-top:7px"><label>夜班排班</label><output id="staffNightOut">标准</output></div>
+      <div class="toggles">
+        <button class="tgl" data-staff-night="lean">精简</button><button class="tgl on" data-staff-night="standard">标准</button><button class="tgl" data-staff-night="reinforced">加强</button>
+      </div>
+      <p class="hint" id="staffSummary" style="margin:6px 2px 0">档位影响三件事并全部明示：人工成本（精简 ×0.7 / 加强 ×1.45，按班进台账）、故障与保养的响应作业速度（×0.6 / ×1.5）、质检抽检频率（×0.6 / ×1.4）。系数在 CONFIG.r22.staffing。</p>
+    </div>
+    <div class="sec-label">压力测试（R22 · 点场景先看影响、确认才触发）</div>
+    <div class="scenarios">
+      <button class="scen" data-stress="rawcut">🚧 原料断供<span>罐车停运 3 仿真小时 · 靠库存硬撑</span></button>
+      <button class="scen" data-stress="power">🔌 停电演练<span>全厂停电 45 分 · 在制报废/保压</span></button>
+      <button class="scen" data-stress="surge">🔥 爆单演练<span>订单到达与规模限时翻倍</span></button>
+      <button class="scen" data-stress="chain">⛓ 连环故障<span>两台关键设备相继劣化故障</span></button>
+    </div>
+    <div class="supply-alert ok" id="stressStatus" role="status" style="margin-top:8px">暂无演练记录。点场景先看影响说明、确认才触发。</div>
+    <div class="sec-label">一键场景</div>
+    <div class="scenarios">
+      <button class="scen" data-scen="normal">☀ 平稳日常<span>回到均衡点</span></button>
+      <button class="scen" data-scen="peak">🔥 旺季爆单<span id="peakSub">全线全开 · 10 万瓶</span></button>
+      <button class="scen" data-scen="breakdown">🔧 2 号线故障<span>灌装机停机</span></button>
+      <button class="scen" data-scen="shortage">📉 原料断供<span>供应砍到最低</span></button>
+    </div>
+  </div>
+</aside>
+
+<!-- ======= BOTTOM CONTROL BAR ======= -->
+<div class="control-bar glass" id="controlBar">
+  <button class="btn primary" id="playBtn">▶ 开始生产</button>
+  <div class="seg" id="speedSeg" role="group" aria-label="仿真速度">
+    <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
+  </div>
+  <div class="vdiv"></div>
+  <div class="seg" id="viewSeg" role="group" aria-label="预设机位">
+    <button data-view="overview" class="on">全厂俯瞰</button><button data-view="blending">调配特写</button><button data-view="filling">灌装车间</button><button data-view="packaging">包装</button><button data-view="tanks">罐区</button><button data-view="warehouse">仓库</button><button data-view="logistics">物流特写</button><button data-view="dock">月台</button><button data-view="utilities">公用工程</button><button data-view="aseptic">杀菌无菌区</button>
+  </div>
+  <div class="move-cluster" id="moveCluster">
+    <button class="btn move-toggle" id="moveToggle" title="最小化 / 展开：前进后退控制" aria-expanded="true" aria-controls="moveBtns">🧭 移动</button>
+    <div class="move-btns" id="moveBtns">
+      <button class="btn" id="backBtn" title="沿视线后退（长按持续；或按 S / ↓ 键）">⬇ 后退</button>
+      <button class="btn" id="fwdBtn" title="沿视线前进（长按持续；或按 W / ↑ 键）">⬆ 前进</button>
+    </div>
+  </div>
+  <button class="btn" id="tourBtn">🎬 自动巡游</button>
+  <button class="btn" id="bigBtn" title="大屏总览模式：隐藏全部操作面板，只留全屏 3D + 顶部大字 KPI 带，镜头沿巡游轨迹低速环视；点任意处或按 Esc 退出，生产不暂停" aria-pressed="false">🖥 大屏模式</button>
+  <button class="btn" id="demoBtn" title="一键演示日：脚本化跑完一个浓缩生产日——自动接单→开工→质检抽检→健康度预警与保养→排空换型到第二产品→发货波次→收尾出日报，全程真实状态机与台账、带解说字幕；演示中点任意处立即接管（状态如实保留不回滚）">▶ 演示日</button>
+  <div class="ops-hint">拖动旋转 · 滚轮缩放 · 右键平移 · ⬆⬇ 按钮（长按）或 W/S 键前后移动</div>
+  <div class="smed-note" id="smedNote" role="status"></div>
+  <button class="btn" id="roofBtn">🏠 顶棚：自动</button>
+  <button class="btn" id="ecoBtn" title="ECO 节能模式：变频降速 + 余热回收——流量电耗 −18%、汽耗 −12%，代价灌装上限 −6%；关掉即恢复原参数" aria-pressed="false">🌿 ECO 节能：关</button>
+  <button class="btn" id="promoBtn" title="促销出货：选一个产品限时让利促销——成交价下调 15%、该产品客户单更密更大，专清临期/滞销库存；到期自动恢复原价（参数在 CONFIG.r21.promo）" aria-pressed="false">🏷 促销出货：关</button>
+  <button class="btn" id="resetBtn">↺ 重置</button>
+  <button class="btn panel-hide-btn" id="controlHideBtn" title="只隐藏控制台（调度台不受影响），唤回钮在右下角" aria-label="隐藏控制台">✕ 隐藏控制台</button>
+</div>
+
+<!-- ======= PANEL SHOW (唤回钮 · R6 独立：每块面板一颗，只在自己被隐藏时出现，右下角堆叠) ======= -->
+<div class="show-stack">
+  <button class="panel-show dispatch-show" id="dispatchShowBtn" title="显示调度台（只显示调度台）" aria-label="显示调度台">📋 调度台</button>
+  <button class="panel-show console-show" id="consoleShowBtn" title="显示控制台（只显示控制台）" aria-label="显示控制台"><span class="console-dot" id="consoleDot"></span>🎛 控制台<span class="console-status" id="consoleStatus">待机</span></button>
+</div>
+
+<!-- ======= DATA DRAWER ======= -->
+<aside class="drawer" id="drawer" aria-label="数据面板">
+  <div class="drawer-head"><h2>生产数据</h2><button id="drawerClose" aria-label="关闭">✕</button></div>
+  <div class="drawer-body">
+    <div class="kpis">
+      <div class="kpi good"><div class="label">累计产量</div><div class="value mono" id="kpiTotal">0</div><div class="sub">瓶 · 成品下线</div></div>
+      <div class="kpi"><div class="label">当前产能</div><div class="value mono" id="kpiRate">0</div><div class="sub">瓶 / 小时（全厂）</div></div>
+      <div class="kpi" id="kpiBneckCard"><div class="label">当前瓶颈</div><div class="value" id="kpiBneck" style="font-size:16px;padding-top:3px">—</div><div class="sub" id="kpiBneckSub">等待开工</div></div>
+      <div class="kpi"><div class="label">OEE 综合效率</div><div class="value mono" id="kpiOee">—</div><div class="sub">开动率 × 性能 × 良品</div></div>
+      <div class="kpi"><div class="label">在制品积压</div><div class="value mono" id="kpiWip">0</div><div class="sub">瓶 · 各工序队列合计</div></div>
+      <div class="kpi"><div class="label">预估利润</div><div class="value mono" id="kpiProfit">¥0</div><div class="sub" id="kpiProfitSub">各产品利润之和</div></div>
+    </div>
+
+    <h3>今日驾驶舱（R57 · 当日聚合 · 点格直达源节）</h3>
+    <p class="hint">一屏看全当日关键数——每一格都是既有台账的同源读数，聚合层只搬运不重算：产量/订单/罚金/利润读生产日报同源做差（dayrepDelta）、OEE 读 R52 当日汇算、现金读资金账派生余额、报警读 R56 未确认紧急计数、覆盖天数读 R54 预测、需求预测读 R55 下一日预测、班次读 R49 班次表。点任意一格直达它的源节核对。</p>
+    <div class="econ">
+      <div class="dcell" data-ck57="fin" style="cursor:pointer" title="直达源节：生产日报"><div class="l">当日产量（日报同源）</div><div class="v mono" id="ck57Fin" style="font-size:13px">—</div></div>
+      <div class="dcell" data-ck57="oee" style="cursor:pointer" title="直达源节：设备综合效率 OEE"><div class="l">双线 OEE · 当日（R52 口径）</div><div class="v mono" id="ck57Oee" style="font-size:13px">—</div></div>
+      <div class="dcell" data-ck57="ord" style="cursor:pointer" title="直达源节：订单队列"><div class="l">订单 · 完成 / 迟交 / 罚金（订单台账）</div><div class="v mono" id="ck57Ord" style="font-size:13px">—</div></div>
+      <div class="dcell" data-ck57="cash" style="cursor:pointer" title="直达源节：资金与现金流"><div class="l">现金余额 · 当日利润（现金账）</div><div class="v mono" id="ck57Cash" style="font-size:13px">—</div></div>
+      <div class="dcell" data-ck57="alm" style="cursor:pointer" title="直达源节：报警管理"><div class="l">未确认紧急报警（R56）</div><div class="v mono" id="ck57Alm" style="font-size:13px">—</div></div>
+      <div class="dcell" data-ck57="cov" style="cursor:pointer" title="直达源节：原料覆盖天数预测"><div class="l">原料覆盖天数（R54 · 罐区池口径）</div><div class="v mono" id="ck57Cov" style="font-size:13px">—</div></div>
+      <div class="dcell" data-ck57="fc" style="cursor:pointer" title="直达源节：需求预测"><div class="l">下一日需求预测（R55 · 预测值非承诺）</div><div class="v mono" id="ck57Fc" style="font-size:13px">—</div></div>
+      <div class="dcell" data-ck57="shift" style="cursor:pointer" title="直达源节：交接班"><div class="l">当前班次 · 下一交接（R49）</div><div class="v mono" id="ck57Shift" style="font-size:13px">—</div></div>
+    </div>
+
+    <h3>告警中心 · 班次目标 · 停机归因（R23）</h3>
+    <p class="hint">告警与大屏模式的预警行同源（bigAlerts：故障 / 原料 / 健康度 / 质检整改 / 备件耗尽 / 交期），再补库龄临期滞销、备件仅剩 1 件、满意度偏低、下线暂存钉满、货架已满、压力测试进行中六路；严重告警会同步写入生产日志（同一条 240 仿真分钟内只记一次）。R24 起每条告警可点「确认」留痕（确认动作与时刻进日志与处置历史）、同类告警聚合计数不刷屏、按严重度排序，当日触发/已确认/最长未确认时长进下方「告警处置」格与生产日报。班次目标 = 当前产品名义产能 × 班长 × 62% 自动核定，交接自动换班重计。停机归因在每一步按优先级（停电 &gt; 换型 &gt; 故障 &gt; 保养 &gt; CIP &gt; 待料）把运行时长分进六个桶，与 OEE 的事件扣分口径互补：这里回答「时间到底丢在哪」。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">当前告警（R24：可确认留痕 · 同类聚合计数 · 按严重度排序）</div><div class="v" id="alertList23" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">告警处置（当日 · R24）</div><div class="v" id="alertDay24" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">班次产量目标</div><div class="v" id="shiftTarget23" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">停机归因（本次运行累计）</div><div class="v" id="downtime23" style="font-size:13px">—</div></div>
+    </div>
+
+    <h3>存档（导出 / 导入 · 跨设备手动迁移）</h3>
+    <p class="hint">本页没有跨设备自动保存——正道是文件存档：把当前运行状态（生产状态 / 各产品台账 / 仓库逐货位 / 批次谱系 / 订单队列 / 投资与施工进度 / 日报归档 / 满意度）导出为一个 JSON 文件，带格式版本与校验和；在另一台设备导入即可完整恢复（导入后自动跑一遍仓库守恒自检并在这里出结果）。存档不合法（版本不符 / 校验和不符 / 结构缺失）会拒绝导入并说明原因。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">运行存档（R25）</div><div class="v" id="saveStatus" style="font-size:13px">尚未导出 / 导入</div></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px">
+      <button class="btn" id="saveExportBtn">⬇ 导出存档 JSON</button>
+      <button class="btn" id="saveImportBtn">⬆ 导入存档 JSON</button>
+      <input type="file" id="saveFile" accept=".json,application/json" style="display:none">
+    </div>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">审计包（R35 建 · R49 清单刷新 · R58 二刷 · 一键导出全量台账）</div><div class="v" id="auditPackStatus35" style="font-size:13px">尚未导出 · 打包当前期间内全部台账为一个 JSON 文件（内嵌 procure.csv 等分文件 + manifest 行数/校验和），数值与页面台账同源。R49 清单：新增双线归属（lines）/ 双供应商分账（suppliers）/ 交接记录（handover）三份、ESG 带光伏三行落值；R58 二刷：再纳入班次汇算（shifts53）/ 预测台账（forecast55）/ 报警与事件流（alarms56）三份，共 16 份，新增文件关键合计与源台账对账差 = 0 由自验逐份复核；R66 三刷：再纳入订单结构（orders，R63 两档四项）/ 换型矩阵（changeover，R64 矩阵与 Top 3）/ 库龄分析（age，R65 分布与 Top 5）三份，共 19 份，manifest version 升 4，三份包内值与在页节读数对账差 = 0 由自验新增三项复核；R76 四刷：再纳入罐组运营（tanks，R73 四格）/ 月度评审（monthly，R72 十一节）/ 挑战二三四季（challenges）/ 批次档案（batches76）四份新文件，并升级既有 suppliers 内嵌 R74 记分卡双窗口汇算，共 23 份，manifest version 升 5，四项包内值与在页节读数对账差 = 0 由自验新增四项复核（suppliers 为 R49 既有文件名升级、不重复计数，口径见交接文档 R76 节）；R77 清单升版：manifest version 升 6 / round 升 R77 并以 csvBundle 字段注明 CSV 捆绑口径（文件仍 23 份），alarms56.json 同步内嵌 R77 逐次触发日志（log77）；情景推演是纯读数推演、无落账数据，仍不进包（R49 已定理由，见 manifest.excluded）。另可点下方「导出 CSV 捆绑」把现金 / 采购 / ESG / 水平衡 / OEE 日表 / 精度台账六表合并为单个 .csv 下载（与本包同源同值）。R83 起两路导出均「生成即校验」：序列化成字节后逐份从字节重解析、每份抽 ≥3 个关键值与活台账独立重算核对，全对才放行下载，任一不一致即阻断并在此点名文件与字段；审计包 manifest 升 v7 并新增 verification 块（逐文件抽查结果 / 总 verdict / 校验 sim 时刻）。</div></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px">
+      <button class="btn" id="auditPackBtn35">⬇ 导出审计包 JSON</button>
+      <button class="btn" id="csvBundleBtn77">⬇ 导出 CSV 捆绑（六表 · R77）</button>
+    </div>
+
+    <h3>真机性能（本机实测 · 反馈时照此读数）</h3>
+    <p class="hint">近 60 帧平均帧率、当前画质档、像素比与上一帧 draw call 数，全部读自本机渲染器（renderer.info），随数据抽屉既有节奏刷新。在手机上卡不卡、降到哪一档，看这四格即可，不用猜。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">帧率 · 近 60 帧均值</div><div class="v mono" id="perfFps">— FPS</div></div>
+      <div class="dcell"><div class="l">画质档 · 设备档 / 阴影档</div><div class="v mono" id="perfTier" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">像素比 · 当前 / 设备</div><div class="v mono" id="perfPr">—</div></div>
+      <div class="dcell"><div class="l">Draw Call · 上一帧</div><div class="v mono" id="perfCalls">—</div></div>
+    </div>
+    <p class="hint mono" id="perfMerge" style="margin-top:6px">静态合并：—</p>
+    <p class="hint mono" id="perfMergeEx" style="margin-top:2px"></p>
+    <p class="hint mono" id="perfNav" style="margin-top:2px">车辆最小净距：—</p>
+    <p class="hint mono" id="perfSource" style="margin-top:2px">Draw Call 来源说明：口径 = 全厂俯瞰机位 · 桌面档 · window.__perfSnapshot() 读 renderer.info.render.calls（含阴影通道）。R15 基线实测：待机 767 · 生产中 804。R16 攻坚（同口径）：灌装头实例化结构性减 231 次绘制（每线 72 个逐头网格 → 2 个 InstancedMesh、封盖塔 8 → 1，三线合计，算术可核）+ 阴影投射体审计（最大边 &lt;5.2 的网格不再进阴影通道）。R17 活页面复测（构建环境同栈 Chromium 自跑，非平台审计服务）：待机 549–592（两轮多读数区间，含 R17 新增第 3 台 AGV 的约 15 个网格）· 生产中 603——待机已达 ≤650 目标且低于 600 冲刺线附近。分区贡献前五（待机，window.__drawProfile()）：灌装大厅 216 · 仓储与月台 140 · 公用工程（西北）84 · 罐区（西）46 · 包装与码垛 36。R18 更正与复测（同口径，2026-10-06）：R17 的 549–592 在真实运行循环中不可复现——同口径基线为 767（R15）→ 775（R17 代码 + 第 3 台 AGV）；R18 加远景剔除 farCull（俯瞰隐藏 231 件最大边 &lt;2.4 的静态小件、近景自动恢复）后，车队扩至 4 台口径下待机实测 <b>614</b> · 生产中 <b>617</b>，≤620 达标（window.__farCull() 可读剔除数与开关状态）。R19 复测（同口径）：交接位扩容 +2 垛约 +8 次绘制，farCull 阈值 2.4→2.7（候选 231→261 件）抵消后待机实测 <b>592</b>，仍 ≤620。R20 复测（同口径）：未扩容待机仍 <b>592</b>；扩容完工后生产中实测 <b>634</b>——扩容排是运行期动态生成、进不了建场静态合并，首版逐件建网格曾达 675，已把立柱（14 根）与车道标线（28 段）改 InstancedMesh，整排新增收敛到约 9 次绘制（立柱 1 + 梁 4 + 层板 3 + 标线 1），余量为生产态动态件波动。R21 复测（同口径）：本轮无新增 3D 几何（促销仅 DOM 弹窗/按钮、分段补偿仅系数），待机 DrawCall 口径与护栏（≤620）不变，以 __r21Check().draw 与 __perfSnapshot 复核、数字写交付汇报。R23 复测（同口径 · 活页面自跑）：三线待机实测 <b>637</b>——较 R19/R20 的 592 上浮 45，定性为新基线：R18 车队扩至 4 台 AGV + R19 交接位 5 垛 + R20 仓库 D 排（未扩容时不存在，不计）等动态件在待机场景的常驻增量与跨环境读数波动（R17 两轮读数本身即有 549–592 的区间）；第 4 条线建成后的结构增量以 __drawProfile 分区计：灌装产线区 renderables 300 → 345（+45/线，与三线均值一致），施工期围挡约 +70 件为临时件、完工即撤。作业态（满线生产 + 卡车装载箱逐件网格）读数 ~990 不属待机口径、不作护栏判定。R25 复检（同栈无头 Chromium 自跑，帧率为 SwiftShader 软件渲染口径、非真机口径）：待机（初始三线 · 俯瞰 · 桌面档）实测 <b>637</b>，≤650 达标、与 R23 基线持平（R24/R25 无新增常驻几何）；四线满配作业态 995–1020（同 R23 作业态口径）；无头低帧率触发自适应降级后收敛 649（shadowTier mid、renderables 1021→675）——护栏由既有自适应系统守住。待机/满配前三贡献（__drawProfile 分区）：月台/车辆/外场 · 灌装产线区 · 包装/码垛/交接。移动低端档复调结论：参数维持（pixelRatioCap 1.0 / shadowTier eco / lodDistance 110）。farCull 开启、剔除 309 件（window.__farCull()）。R28 作业态攻坚（同口径同法，活页面自跑）：普查定案作业态大头是运行时新建的第 4 条线整组未走建场后处理（审计/深合并/farCull 收集）——完工事件点补走同三件（postProcessRuntime28）+ 卡车装载箱 8 逐件网格改 1 个 InstancedMesh 后，四线满配作业态实测 <b>734</b>（攻坚前 991；renderables 1018 → 761、casters 166 → 112），待机仍 <b>637</b>；第 4 条线 330 → 95 网格、投阴影 68 → 8，farCull 候选 301 → 339（window.__r28() / __r28Probe.workRun()）。</p>
+    <div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" id="uiResetBtn">↺ 恢复默认界面</button><button class="btn" id="taskToggleBtn">🎯 新手任务链：显示中（点此隐藏）</button><button class="btn" id="chalToggleBtn">🏆 经营挑战：显示中（点此隐藏）</button><span class="hint" style="margin:0">界面偏好（面板隐藏 / 画质档 / 相机条折叠 / 选中机位）仅本次打开期间保留：重置模拟不会清掉它们，刷新页面则恢复默认。</span></div>
+
+    <h3>物流任务播报（与车辆动作同源）</h3>
+    <p class="hint">包装线末端的龙门码垛机与两台无人托盘车的当前任务，文字由各自状态机直接生成：码垛 = 整箱经输送带上成层台、抓手整层码上托盘（12 瓶/箱 × 5 箱/层 × 5 层 = 300 瓶/托，与仓库折托口径一致）、满托滑到下线暂存位；入库 = 暂存位取托 → 送进货架具体货位；出库 = 按先进先出取最早批次那一托 → 送到交接位，叉车再装车。货架上的托盘颜色越深批次越老，出库取货时目标货位会亮起橙色高亮框。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">自动码垛机 · 包装线末端 → 下线暂存位</div><div class="v" id="logiLinePal" style="font-size:13px">待机</div></div>
+      <div class="dcell wide"><div class="l">入库台 AGV · 包装下线 → 货架</div><div class="v" id="logiLineIn" style="font-size:13px">空闲</div></div>
+      <div class="dcell wide"><div class="l">出库台 AGV · 货架 → 交接位</div><div class="v" id="logiLineOut" style="font-size:13px">空闲</div></div>
+      <div class="dcell wide"><div class="l">高倍速物流补偿 · 车辆耗电（R18 · R21 分段曲线）</div><div class="v" id="logiLineComp" style="font-size:13px">1× 基准节拍（无补偿）</div></div>
+    </div>
+
+    <h3>库龄与滞销预警（R20）</h3>
+    <p class="hint">逐货位托盘的库龄与批次谱系同源：起算点 = AGV 落位事件（与谱系「入位」同一事件，期初种子托以建账时刻起算），库龄 = 当前仿真时刻 − 入位时刻。各产品保质期在 CONFIG.r20.age：冰红茶 180 天 / 橙汁 90 天 / 可乐 270 天 / 矿泉水 365 天 / 苏打 120 天；库龄占保质期 ≥50% 出「临期」预警、≥75% 出「滞销」重警，货架上该托改醒目色并加红色标记。出库仍严格 FIFO（最老先出，天然先消化临期）。库存周转天数 = 在库托数 ÷ 日均出库托数，持续高于 20 天只给「建议减产 / 促销出货」提示，不自动动产线。</p>
+    <div class="econ" id="ageGrid">
+      <div class="dcell wide"><div class="l">库龄分布</div><div class="v" id="ageDist" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">临期 / 滞销预警</div><div class="v" id="ageWarn" style="font-size:13px">暂无</div></div>
+      <div class="dcell wide"><div class="l">库存周转与建议</div><div class="v" id="ageAdvice" style="font-size:13px">—</div></div>
+    </div>
+
+    <h3>库位周转（R53 · 按货位）</h3>
+    <p class="hint">数据取既有逐货位 FIFO 台账（SLOTS），不新建第二套库存账：SLOT53 只在 AGV 落位（putXfer）与取货（pickXfer）两个物理事件点追加周转流水并聚合每货位的入/出次数与已完成滞留时长；当前占用与滞留时长直接读 SLOTS.taken / inAtMin 现算。全仓占用合计与仓库总账（WH.stockCases 的货位实存部分）同源对账。本节只读展示，不改任何库存。</p>
+    <div class="econ" id="slotTurn53Grid">
+      <div class="dcell wide"><div class="l">库位周转总览</div><div class="v mono" id="slotTurn53Sum" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+      <div class="dcell wide"><div class="l">滞留最久 Top 货位（当前占用 · 按滞留时长降序）</div><div class="v mono" id="slotTurn53Top" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">—</div></div>
+      <div class="dcell wide"><div class="l">长期零周转货位（空置且超时无入出 · 阈值见 CONFIG.r53.slotZeroMin）</div><div class="v mono" id="slotTurn53Zero" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">—</div></div>
+    </div>
+
+    <h3>批次追溯（全链谱系 · 点托盘或输批次号）</h3>
+    <p class="hint">每个调配批次一张谱系卡：配方与原料批次 → 灭菌参数实测 → 灌装线与时段 → 抽检结果 → 码垛成托编号 → 所在货位 → 出库波次与装车车次，全部由状态机事件同源记录（调配出料 / 产量归属 / 抽检 / 码垛满托 / AGV 入位 / 叉车装车）。在仓库点中任意一托货架托盘也会打开它的谱系摘要。归档保留最近 60 批（CONFIG.r15），换型后仍可查。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input class="trace-input" id="traceInput" type="text" inputmode="numeric" placeholder="输入调配批次号，如 3" aria-label="调配批次号">
+      <button class="btn" id="traceBtn">🔍 查询谱系</button>
+    </div>
+    <div id="traceChips" style="margin-top:9px;display:flex;gap:6px;flex-wrap:wrap"></div>
+    <div id="traceResult" style="margin-top:10px"><div class="qempty">尚无批次谱系 · 开工并完成一轮调配出料后，这里会出现可查的批次。</div></div>
+    <div style="margin-top:16px;font-weight:700;font-size:14.5px">批次全生命周期档案（R76 · 一批一档）</div>
+    <p class="hint">按批次号检索（同号取最近一批，与谱系查询同口径）或点选在册批次，打开该批从调配到出库的<b>全生命周期时间线</b>——每个字段<b>直读源台账既有落账</b>：调配八段的开批 / 出料时刻（谱系落账；中间各段起止时刻谱系未落账，如实标「无落账」、只给工艺标称时长不推算）、灭菌段入队 / 上链 / 完成与排队等待（R37 段账；已完成段的链号在段账收口时未留存，如实标无落账）、无菌罐驻留（入罐 = 出料完成、出罐完成 = 灌装完成，R73 同式；罐号按产品分区记账、未逐批落账）、灌装线别与时段、质检抽检、码垛托盘号 / 入库库位与当前库龄（R65 口径、在库托直读货位实存）、出库波次 / 车次。逐托出库时刻未落账；归属订单只有订单级 R68 漏斗 FIFO <b>分摊</b>口径（非逐单实测、更非逐批实测），批次级如实标「无落账」不编造。档案为只读汇算、零副作用，落点在本追溯区（交接文档 R76 节注明）。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input class="trace-input" id="ba76Input" type="text" inputmode="numeric" placeholder="输入批次号，如 3" aria-label="批次档案批次号">
+      <button class="btn" id="ba76Btn">🗂 打开批次档案</button>
+    </div>
+    <div id="ba76Chips" style="margin-top:9px;display:flex;gap:6px;flex-wrap:wrap"></div>
+    <div id="ba76Result" style="margin-top:10px"><div class="qempty">尚未打开批次档案 · 开工并完成批次后，可按批次号检索或点选上方在册批次。</div></div>
+    <div id="traceAuditLine34" class="qempty" style="margin-top:8px">谱系完整性自检（R34 · 与防撞 navGate 同级常驻）：尚未运行 · 每批出料归档后与每 360 仿真分钟自动跑，也可点下方按钮或由回归包 __r34Check 触发，结论与最近自检时刻记在这里。</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+      <button class="btn" id="traceAuditBtn34">🧬 跑谱系完整性自检</button>
+    </div>
+    <div id="traceAuditTable34" style="margin-top:8px"></div>
+
+    <h3>批次召回演练（R33 · 谱系实战应用）</h3>
+    <p class="hint">选一个已成托下线的批次发起召回（先弹确认、明示影响）：系统按谱系 + 货位实存自动定位该批次全部托盘——在库的当刻转「隔离」（货架品红红牌、FIFO 永不选中、AGV 不取出库），随后由 AGV 逐托送到仓库北侧隔离垛位封存；已发货的生成「已流出」清单（托号 / 波次 / 车次）；在途（暂存 / 交接 / 车载）的如实列出待人工拦截。召回成本 = 在库托 × ¥180 物流 + 已流出瓶数 × ¥1.2 赔付，进该产品台账单列「召回损失」并从利润扣除；满意度走召回事件项（每次 −6 点、24 仿真小时窗内拖累）。判定误召回可「解除召回」：隔离托恢复正常、封存托由 AGV 送回货位（损失为沉没成本不回滚）。同一时刻只许一批在召回中。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="trace-input" id="recallSel33" aria-label="选择要召回的批次" style="min-height:40px"></select>
+      <button class="btn" id="recallBtn33">🧫 发起召回</button>
+      <button class="btn" id="recallReleaseBtn33">↩ 解除召回（误召回）</button>
+    </div>
+    <div id="recallStatus33" style="margin-top:10px"><div class="qempty">尚无召回事件 · 批次成托下线后可在此发起演练。</div></div>
+
+    <h3>原料批次召回（R34 · 上游召回）</h3>
+    <p class="hint">召回从成品端延伸到原料端：罐区原料按罐车到场车次分批建账（FIFO 领料、逐批记录消耗时段），选一个原料批次点「发起原料召回」先弹确认（三档影响与两段预估损失明示，确认后才生效），系统按用料谱系反查受影响的全部调配/成品批次并自动分三档处置——<b>在制批次</b>（调配中 / 无菌库存中）当刻冻结待检：批次时钟挂起、无菌料不进灌装、领料停注，进生产日志与告警中心；<b>已下线成品批次</b>走 R33 成品召回同流程（在库隔离 + AGV 送隔离区封存 + 已流出清单，损失同口径进台账「召回损失」）；<b>未用完的该批罐存</b>整批隔离：罐区标记、配方领料自动跳过该批（先用其他批次）、后续罐车补料按新车次另立批次不混批。损失分两段列账：成品段（R33 口径）与上游段（冻结批检费 ¥350/批 + 罐存隔离处置费 ¥0.15/瓶当量，进台账新列「上游召回损失」），日报分别做差。解除后三档按原状态恢复：冻结批次续跑、成品托返架恢复 FIFO、罐存解隔恢复领料（两段损失均为沉没成本不回滚）。同一时刻只许一个原料批次在召回中。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="trace-input" id="rawRecallSel34" aria-label="选择要召回的原料批次" style="min-height:40px"></select>
+      <button class="btn" id="rawRecallBtn34">🧫 发起原料召回</button>
+      <button class="btn" id="rawRecallReleaseBtn34">↩ 解除原料召回</button>
+    </div>
+    <div id="rawRecallStatus34" style="margin-top:10px"><div class="qempty">尚无原料召回事件 · 罐车到场建批后可在此发起上游召回。</div></div>
+
+    <h3>供应商台账（R35 · 双供应商实测统计）</h3>
+    <p class="hint">采购自 R35 起双供应商：<b>甲</b>标准价（×1.00）、提前期 18 分定版、可靠；<b>乙</b>低价（×0.88），但名义提前期 34 分 + 抖动 16 分、约 35% 概率延迟到场、约 30% 概率少送（短缺 ≤25%）——延迟与少送都是真实事件：发生即进生产日志与采购台账（buysLog 逐笔带 supplier / 承诺与实际提前期 / 应到与实到量），不静默。下单供应商在调度台「原料市场与采购」区选（默认甲，自动单与手动单同走所选供应商）。下表为准时率 / 缺斤率的实测滚动统计（准时 = 实际提前期 ≤ 承诺 + 1 分；缺斤率 = 1 − Σ实到/Σ应到；样本 &lt;5 单只报计数）。断货预警与安全库存自动下单按所选供应商的<b>风险提前期</b>（甲 18 / 乙 50 分）加宽触发线；R22 原料断供演练期间下单整体冻结，与供应商可靠性叠加不冲突。原料批次（R34 rawLot）带供应商字段，谱系卡与本节可按供应商反查批次。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">供应商实测台账（与 buysLog 逐笔同源）</div><div class="v" id="supStats35" style="font-size:13px">尚无交付记录 · 下单交付后这里出现两家分列统计。</div></div>
+      <div class="dcell wide"><div class="l">按供应商反查原料批次（R34 批账 · 含供应商字段）</div><div class="v" id="supLots35" style="font-size:13px">—</div></div>
+    </div>
+
+    <h3>原料覆盖天数预测（R54 · 只读预测）</h3>
+    <p class="hint">本厂原料为<b>单一罐区池</b>（多产品共用同一原料罐，见 R2/R34 口径），故按池分列：当前库存 = 罐区液位 × 罐容瓶当量（CONFIG.r2.rawTankBottlesPerFull = 260,000 瓶）；<b>近段日均消耗</b> = 滚动窗口（最近 2,880 仿真分钟 = 2 天，COVER54 在 stepR2 扣罐同点累计领料量并按 60 分采样）内实耗 ÷ 窗口天数——与领料/配料台账同一事件点，不另算第二份消耗；<b>覆盖天数 = 库存 ÷ 日均消耗</b>；预计断料时刻 = 当前时刻 + 覆盖天数；<b>最晚下单时刻</b> = 预计断料 − 现行供应商风险提前期（甲 18 / 乙 50 分，supLeadEff35 与安全库存告警同源）。液位低于安全线（42%，CONFIG.r13.raw.safetyFrac）时覆盖天数<b>标红</b>，且告警状态直接读 rawAlertState —— 与既有安全库存告警<b>同源同判</b>，本节不另建一套告警。本节为只读预测：不下单、不改任何采购参数（探针以状态指纹自证零副作用）。窗口样本不足 120 分钟时日均消耗尚不可靠，读数如实标注「数据积累中」。</p>
+    <div class="econ" id="cover54Grid">
+      <div class="dcell"><div class="l">原料库存（罐区池 · 瓶当量）</div><div class="v mono" id="covStock54" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">近段日均消耗（瓶/天 · 滚动 2 天）</div><div class="v mono" id="covDaily54" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">覆盖天数（库存 ÷ 日均）</div><div class="v mono" id="covDays54" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">预计断料 / 最晚下单（按现行供应商提前期）</div><div class="v mono" id="covOrder54" style="font-size:13px">—</div></div>
+    </div>
+
+    <h3>批次效期（R90 · FEFO 先到期先出 · 原料批次台账）</h3>
+    <p class="hint">按仓储 <b>FEFO（先到期先出）</b>原则看原料批次的效期——<b>人口 = 既有原料批次台账 RAWLOTS34</b>（R34 按罐车车次建账、领料 FIFO 逐批扣减）：逐批列示批次号 / 物料 / 入库时刻 / 剩余量 / 到期时刻 / 剩余天数 / 状态，<b>入库时刻与剩余量只读既有落账、不回溯编造</b>（本节汇算不触发批账收敛改写）。<b>到期时刻 = 入库时刻 + 保质期</b>；保质期为 <b>CONFIG.r90 模型参数、非实测</b>，按物料类别给值——本厂原料为单一罐区池（多产品共用同一原料罐，R2/R34/R54 口径），当前类别「罐区原料」保质期 <b>180 生产日</b>。清单默认按到期时刻升序（<b>FEFO 序</b>，无落账批次殿后）；状态：剩余 ≤ 0 = <b>已过期</b>、剩余 ≤ <b>7 生产日</b> = <b>临期</b>、其余 = 正常，临期/过期在汇总行计数。某批<b>无入库时刻落账</b>时如实列「无落账」、不编造到期且<b>不计入到期统计</b>（计数口径：到期统计只计有入库落账的批次）。本节只做清单与预警显示，<b>不改变既有出库/消耗机制</b>（领料仍走 R34 FIFO——同类别同保质期下 FIFO 序与 FEFO 序一致；探针以指纹自证零行为变更）。按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">效期汇总（计数口径：到期统计只计有入库落账批次 · 保质期为模型参数非实测）</div><div class="v mono" id="fefo90Meta" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">批次清单（FEFO 序 · 到期升序 · 列示上限见 CONFIG.r90.listCap）</div><div class="v mono" id="fefo90List" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>当前订单</h3>
+    <div class="orderbar">
+      <div class="row"><div>📦 <span id="orderName">冰红茶 · 便利店渠道</span></div><div><span>目标</span> <b class="mono" id="orderTargetTxt">30,000 瓶</b></div></div>
+      <div class="row" style="margin-top:3px"><div><span>已完成</span> <b class="mono" id="orderDoneTxt">0</b></div><div><b class="mono" id="orderEta">—</b></div></div>
+      <div class="row" style="margin-top:3px"><div><span>交期</span> <b class="mono" id="orderDueTxt">—</b></div><div><b class="mono" id="orderDueLeft">—</b></div></div>
+      <div class="progress"><i id="orderProg"></i></div>
+      <div class="settle-note" id="settleNote"></div>
+      <div class="done-banner" id="doneBanner">🎉 订单完成！可以加大目标、切换产品，或点「旺季爆单」继续压测。</div>
+    </div>
+
+    <h3>订单队列（多订单排队 · 交期）</h3>
+    <p class="hint">在调度台选好产品与订单目标后点「加入订单队列」排单。当前单达标后自动接单：同产品直接续单，异产品自动走换型流程。交期（R12）= 按订单量与当前产能自动核定：（排队在前量 + 本单量）÷ 名义瓶颈产能 × 1.5 富余，下限 30 分钟；剩余不足 60 分钟变黄预警、逾期变红；逾期完成按 ¥12/逾期分钟计延误罚金，结算进该产品台账并从利润扣除，日报汇总当日罚金。</p>
+    <div id="orderQueueList"><div class="qempty">队列为空 · 当前只有正在执行的这一单</div></div>
+
+    <h3>整线产能曲线</h3>
+    <p class="hint">最近一段时间的实际出瓶速度（瓶/小时）。瓶颈切换、故障、CIP 清洗都会在这条线上留下坑。</p>
+    <div class="chart-wrap">
+      <svg id="chart" viewBox="0 0 640 190" role="img" aria-label="产能曲线图">
+        <g id="chartGrid"></g>
+        <path id="chartArea" fill="#2fbf8f" opacity="0.13" d=""/>
+        <path id="chartLine" fill="none" stroke="#2fbf8f" stroke-width="2.5" stroke-linejoin="round" d=""/>
+        <circle id="chartDot" r="4" fill="#2fbf8f" cx="-10" cy="-10"/>
+      </svg>
+      <div class="axis-note"><span>← 过去</span><span id="chartMax">峰值 —</span><span>现在 →</span></div>
+    </div>
+    <div class="econ" style="margin-top:10px">
+      <div class="dcell"><div class="l">单瓶售价</div><div class="v mono" id="ePrice">¥2.40</div></div>
+      <div class="dcell"><div class="l">单瓶成本</div><div class="v mono" id="eCost">¥1.55</div></div>
+      <div class="dcell"><div class="l">良品率</div><div class="v mono" id="eQuality">99.2%</div></div>
+    </div>
+    <h3>公用工程消耗（水 / 电 / 蒸汽分开计量计价）</h3>
+    <p class="hint">三项各自计量、各自计价：水按 m³、电按 kWh、蒸汽按 kg，系数与单价都在 CONFIG.utilities。CIP 清洗与换产冲洗的整场消耗也分别计入这三项（计入当次产品账本）。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">用水 · 工艺水/洗瓶/CIP</div><div class="v mono" id="uWater">0 m³ · ¥0</div></div>
+      <div class="dcell"><div class="l">用电 · 全厂动力/照明（分时电价）</div><div class="v mono" id="uPower">0 kWh · ¥0</div></div>
+      <div class="dcell wide"><div class="l">分时电价提示（R33 · 只提示不自动排程）</div><div class="v" id="touHint33" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">蒸汽 · UHT 杀菌加热</div><div class="v mono" id="uSteam">0 kg · ¥0</div></div>
+      <div class="dcell"><div class="l">单瓶能耗 · 用水（每千瓶）</div><div class="v mono" id="ePerWater">—</div></div>
+      <div class="dcell"><div class="l">单瓶能耗 · 用电（每千瓶）</div><div class="v mono" id="ePerPower">—</div></div>
+      <div class="dcell"><div class="l">单瓶能耗 · 用汽（每千瓶）</div><div class="v mono" id="ePerSteam">—</div></div>
+      <div class="dcell"><div class="l">单瓶电耗 · ECO 开（每千瓶）</div><div class="v mono" id="ecoPerOn">—</div></div>
+      <div class="dcell"><div class="l">单瓶电耗 · ECO 关（每千瓶）</div><div class="v mono" id="ecoPerOff">—</div></div>
+    </div>
+    <p class="hint">ECO 节能模式（控制台开关）：开启后变频降速 + 余热回收，流量电耗 −18%、汽耗 −12%（CONFIG.r12），代价是灌装上限 −6%。上方两格按 ECO 开/关分别累计单瓶电耗，可直接对比；节省额（反事实口径：毛耗 − 实耗）在生产日报「ECO 累计节省」行。</p>
+
+    <h3>公用工程状态（联动总览）</h3>
+    <p class="hint">辅助系统跟随生产负荷呼吸：锅炉负荷随杀菌用汽、空压台数随开线数、水处理随调配进水、冷库随入库节奏启停，数值与 3D 场景里的火焰/烟气/状态灯/液位同源（内核 UTIL/RAW/WH/SHIP，参数在 CONFIG.r2）。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">锅炉 · 蒸汽负荷</div><div class="v mono" id="usBoiler" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">空压站 · 运行台数 / 储气压力</div><div class="v mono" id="usAir" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">水处理 · RO / 原水 → 软水</div><div class="v mono" id="usWater" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">冷库 · 制冷 / 库温</div><div class="v mono" id="usCold" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">原料罐区 · 液位 / 罐车</div><div class="v mono" id="usRaw" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">仓储周转 · 入库 / 出库 / 库存</div><div class="v mono" id="usWh" style="font-size:13px">—</div></div>
+    </div>
+
+    <h3>水平衡（R50 · ESG 资源子账 · 与光伏三行同构）</h3>
+    <p class="hint">总进水 = 全厂用水总表（S.waterM3，与公用工程消耗同源）。五分项全部挂既有真实事件源：<b>CIP 用水</b>为 CIP/换产清洗事件在 chargeUtilities 的实入账水量（精确累计）；<b>锅炉补水</b>按蒸汽台账量 × 系数分摊、<b>冷却塔补水</b>按制冷运行分钟 × 系数分摊、<b>生活与清洗</b>按仿真时长 × 系数分摊（系数在 CONFIG.r50.water，分摊为建模口径、非实测分表）；<b>产品配料/工艺水</b>为余量项；<b>损耗</b> = 总进水 × 损耗率。三段对账：总进水 ≡ Σ分项 + 损耗（构造恒等）；废水沿既有口径（CIP + 换产清洗水 × 0.95），与 CIP 分项 × 0.95 交叉核对、差应为 0。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">总进水（总表 · 累计）</div><div class="v mono" id="wbTotal50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">产品配料 / 工艺水（余量项）</div><div class="v mono" id="wbProduct50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">CIP 用水（事件实测）</div><div class="v mono" id="wbCip50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">锅炉补水（蒸汽量分摊）</div><div class="v mono" id="wbBoiler50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">冷却塔补水（制冷运行分摊）</div><div class="v mono" id="wbCool50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">生活与清洗（时长分摊）</div><div class="v mono" id="wbDom50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">损耗（总进水 × 损耗率）</div><div class="v mono" id="wbLoss50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">废水排出（既有口径）</div><div class="v mono" id="wbWaste50" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">三段对账（恒等差 / 废水交叉差 · 应为 0）</div><div class="v mono" id="wbCheck50" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">当日水平衡（日报同段做差口径）</div><div class="v mono" id="wbDay50" style="font-size:12.5px;line-height:1.6;font-weight:500">—</div></div>
+    </div>
+
+    <h3>单位产品强度（R88 · 单位产品能耗限额口径 · ESG 子账）</h3>
+    <p class="hint">按<b>单位产品能耗限额</b>的考核口径看强度：四项强度均以「<b>每千瓶成品</b>」计，分子全部取 ESG 日表既有落账（日报归档 archiveDayData 的日粒度字段），<b>不新造计量</b>——① 电耗 = 窗口<b>净购电</b> netGridKwh（R47 净外购口径：总用电 − 光伏自用抵减）；② 蒸汽 = 窗口蒸汽量 steamKg；③ 碳排 = 窗口<b>净碳排</b> carbonKg（R47 口径）；④ 水耗 = 窗口总用水 waterM3（水平衡总进水同源）。分母 = 同窗成品瓶数 finished。窗口 = <b>已归档生产日</b>（与 KPI 趋势 R60 同口径，<b>不含当日未归档段</b>）：主窗为最近 N 个归档日，每项附<b>上一同长窗口</b>（紧邻其前、与主窗不重叠）的对照强度与增减幅。窗口成品为 0 时该项显「<b>无产量样本</b>」、不出比值；某项分子字段在旧归档缺失时该日分子分母同剔除、覆盖天数在格内明示。强度只做<b>全厂总体口径、不做分产品分摊</b>（归档日表无分产品能耗落账，分摊即编造）。本节纯只读汇算、零副作用；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="seg" id="int88Seg" role="group" aria-label="单位强度窗口">
+      <button data-i88win="d7" class="on">近 7 日</button><button data-i88win="d30">近 30 日</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">窗口与分子分母（数据源：日报归档 ESG 日表 · 主窗 / 对照窗同长不重叠）</div><div class="v mono" id="int88Meta" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell"><div class="l">电耗强度 · 净购电 / 千瓶</div><div class="v mono" id="int88Power" style="font-size:13px">待懒构建激活。</div></div>
+      <div class="dcell"><div class="l">蒸汽强度 · 蒸汽量 / 千瓶</div><div class="v mono" id="int88Steam" style="font-size:13px">待懒构建激活。</div></div>
+      <div class="dcell"><div class="l">碳排强度 · 净碳排 / 千瓶</div><div class="v mono" id="int88Carbon" style="font-size:13px">待懒构建激活。</div></div>
+      <div class="dcell"><div class="l">水耗强度 · 总用水 / 千瓶</div><div class="v mono" id="int88Water" style="font-size:13px">待懒构建激活。</div></div>
+    </div>
+
+    <h3>分产品记账</h3>
+    <p class="hint">每个产品单独累计产量、收入、成本与利润，换产后不会用新价格追溯重算旧产量。成本含原料、水/电/蒸汽三项公用工程费（各按 CONFIG.utilities 单价）、固定费用与换型费。</p>
+    <table class="ledger">
+      <thead><tr><th>产品</th><th>产量（瓶）</th><th>收入</th><th>成本</th><th>利润</th></tr></thead>
+      <tbody id="ledgerBody"></tbody>
+    </table>
+
+    <h3>资金与现金流（R29 · 现金账汇总层）</h3>
+    <p class="hint">现金余额 = 期初现金（¥500,000）+ 累计利润（全台账同源）+ 净借款 + 应付未付利息——销售/采购/投资/备件/保养/人工/罚金/让利/能耗全部既有收支都经各台账进利润、再汇总到这本现金账，台账口径一分未动。当日净现金流与日报同源做差；利息按仿真日计提进成本台账（应付未付部分在余额公式中加回，现金实际流出在还款时）。自动还款下限与逾期处置见调度台「资金与贷款」。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">现金余额</div><div class="v mono" id="cashBal" style="font-size:15px">—</div></div>
+      <div class="dcell"><div class="l">当日净现金流</div><div class="v mono" id="cashDayNet" style="font-size:15px">—</div></div>
+      <div class="dcell"><div class="l">累计利息（已计提 / 已付）</div><div class="v mono" id="cashInterest" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">未偿贷款（本金 + 应付利息）</div><div class="v mono" id="cashDebt" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">贷款明细</div><div class="v" id="cashLoans" style="font-size:12.5px;line-height:1.6;font-weight:500">暂无贷款。</div></div>
+      <div class="dcell wide"><div class="l">最近客户单因子明细（R29 季节接入）</div><div class="v mono" id="seasonLastFactors" style="font-size:12px;line-height:1.6;font-weight:500">尚无客户单到达。</div></div>
+      <div class="dcell wide"><div class="l">现金流展望 · 逐日余额线（R80 · 未来 7 个生产日 · 推演值，非实测/非承诺）</div><div class="v mono" id="cf80Daily" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+      <div class="dcell wide"><div class="l">现金流展望 · 五分项口径与明细（R80 · 每项标注来源）</div><div class="v mono" id="cf80Detail" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+      <div class="dcell wide"><div class="l">现金流展望 · 窗口最低点与下限预警（R80 · 下限 = 既有授信下限）</div><div class="v mono" id="cf80Warn" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+    </div>
+    <p class="hint">现金流展望（R80 · 司库口径）：以当前现金余额为起点逐日推演未来 7 个生产日——<b>以下全部是推演值，非实测、非承诺</b>。① 流入：窗口内到期订单（当前单剩余 + 订单队列、交期 ≤ 窗口末）的预计结算收入，沿 R48 推演同式（队列 FIFO、按名义产能 nominalCapPerMin 排时折算完成比例）× 产品标价，未扣促销让利与迟交罚金（罚金在 ⑤ 单列）；② 流出·采购：近 7 日采购台账 buysLog 成交额日均平摊；③ 流出·人力：逐日按排班工时账同式（shiftSegments 逐段工时 × laborPerMin × 排班系数）；④ 流出·贷款还本付息：逐笔取贷款台账还款计划原值（本金余额 + 读数时已计提应付利息、到期日逐笔同源，<b>不估算</b>到期前新增计提），到期落入窗口才计、逾期笔计入第 1 日；⑤ 流出·罚金：近 7 日结算罚金台账日均平摊。展望仅含此五分项，未含能耗 / 备件 / 固定费 / 投资等其他收支；任一推演日余额跌破现金下限（¥−150,000，既有口径）即在预警格明示。本小节纯只读推演、零状态改动。</p>
+
+    <h3>生产日报（当前生产日 · 自动汇总）</h3>
+    <p class="hint">按当前生产日分段汇总：总产量、各产品产量与占比、OEE、利润、水/电/汽总耗与单瓶耗、换型次数（立即/排空分开计）、发货波次数、当前库存——全部由全厂累计台账做差得到，与 KPI 同源不打架。点「新的一天」把当日归档为一行摘要（最多留 30 行 · R23 起扩容）并从此刻重新分段；重置清空归档。</p>
+    <div class="report-grid" id="shiftReport"></div>
+    <div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="newDayBtn">📅 新的一天（归档当日并翻页）</button><button class="btn" id="reportDlBtn">⬇ 下载当日日报（.txt）</button></div>
+    <div id="dayHistory" style="margin-top:8px"></div>
+
+    <h3>经营趋势（近 30 天归档 · R23）</h3>
+    <p class="hint">数据全部来自上方日报归档（归档留存上限已由 7 天扩到 30 天）：点「新的一天」归档后，这里按天画出所选指标的走势，并给出月度汇总（或现有归档天数内的汇总）。归档不足时如实显示已有天数，不补假数据。</p>
+    <div class="toggles" id="trendBtns" style="margin-bottom:8px">
+      <button class="btn trend-btn" data-trend="finished">日产量</button>
+      <button class="btn trend-btn" data-trend="profit">日利润</button>
+      <button class="btn trend-btn" data-trend="satAvg">满意度</button>
+      <button class="btn trend-btn" data-trend="perPower">单瓶电耗</button>
+      <button class="btn trend-btn" data-trend="perCarbonG">单瓶碳排</button>
+    </div>
+    <div class="chart-wrap">
+      <svg id="trendChart" viewBox="0 0 640 150" role="img" aria-label="经营趋势图">
+        <path id="trendArea" fill="#2fbf8f" opacity="0.13" d=""/>
+        <path id="trendLine" fill="none" stroke="#2fbf8f" stroke-width="2.5" stroke-linejoin="round" d=""/>
+        <circle id="trendDot" r="4" fill="#2fbf8f" cx="-10" cy="-10"/>
+      </svg>
+      <div class="axis-note"><span id="trendAxisL">← 较早</span><span id="trendMax">峰值 —</span><span>最近 →</span></div>
+    </div>
+    <div class="econ" style="margin-top:10px">
+      <div class="dcell wide"><div class="l">月度汇总（归档口径）</div><div class="v" id="trendSummary" style="font-size:13px">尚无归档</div></div>
+    </div>
+
+    <h3>经营复盘（R30 · 一键汇算 + R31 环比）</h3>
+    <p class="hint">选区间点「生成」：核心指标（产量 / 利润 / 现金净流量 / 满意度均值 / 罚金与促销让利 / 碳排）全部由日报归档与当日做差同源汇算；自动归因五项（停机六桶最大项 / 告警最长未确认 / 满意度变化主因 / 库龄最老项 / 瓶颈运力比最紧项）每条带源数据具体数字。当日 = 未归档的实时段；近 7 / 30 天 = 带结构化数据的归档条目，归档不足区间时如实标注实际天数。R31 起全文带「环比」行：与上一同长周期（当日对最近一个归档日、近 N 天对上一个 N 天窗）逐项对比增减幅，无上一周期归档时如实标注不可比。</p>
+    <div class="seg" id="reviewSeg" role="group" aria-label="复盘区间">
+      <button data-review="today" class="on">当日</button><button data-review="d7">近 7 天</button><button data-review="d30">近 30 天</button>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="reviewGenBtn">🧾 生成经营复盘</button>
+      <button class="btn" id="reviewDlBtn" disabled>⬇ 下载复盘文本</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">复盘全文（与下载文本同源）</div><div class="v mono" id="reviewOut" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">尚未生成——选区间后点「生成经营复盘」。</div></div>
+    </div>
+
+    <h3>月度经营目标（R50 · 只显示与建议）</h3>
+    <p class="hint">目标值在 CONFIG.r50.targets（产量 / 营收 / 迟交率上限 / 单位能耗上限）。当月累计 = 日报归档汇算 + 当日做差（与复盘同源）；达成率 = 累计 ÷ 目标；月底预计 = 累计 ÷ 已过天数 × 月天数（已过天数 = 归档天数 + 当日已过比例），迟交率与单位能耗为上限型：当前值 ≤ 上限为达标、预计按当前口径持平外推。本节只显示与建议，<b>不自动改任何生产参数</b>。R50 之前的旧归档无营收/结算/能耗字段时，按覆盖天数如实标注。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">月产量（瓶）· 累计 / 目标 · 达成率</div><div class="v mono" id="mtFin50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">月营收 · 累计 / 目标 · 达成率</div><div class="v mono" id="mtRev50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">迟交率（上限型）· 已结算 / 迟交</div><div class="v mono" id="mtLate50" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">单位能耗（上限型 · 综合当量 kWh/千瓶）</div><div class="v mono" id="mtEnergy50" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">月底预计达成（按日均推算 · 口径见上）</div><div class="v mono" id="mtProj50" style="font-size:12.5px;line-height:1.6;font-weight:500">—</div></div>
+      <div class="dcell wide"><div class="l">建议（只建议 · 不自动执行）</div><div class="v" id="mtAdvice50" style="font-size:12.5px;line-height:1.6;font-weight:500">—</div></div>
+    </div>
+
+    <h3>设备综合效率 OEE（R52 · 按线分列）</h3>
+    <p class="hint">OEE = 可用率 × 性能率 × 合格率，<b>按线分列、当日与近 7 日两档</b>——与顶栏全厂扣分式 OEE 分工（那个答「现在几分」，本节答「每条线的时间与产量丢在哪」）。<b>可用率</b> =（计划运行 − 故障维修 − 保养 − 本线换型 − 停电）÷ 计划运行：计划 = 本线启用且全厂运行的仿真分钟，停机时长取 step 内与停机归因同点的本线状态实测（故障/维修事件与本线换型事件的真实记录，非事后估算）。<b>性能率</b> = 实际产出 ÷ 理论产量：理论产量 = 在岗分钟 × 名义灌装速率（S.filler × 本线产品 fillFactor × 班次系数，与 nominalCapPerMin 灌装项同式同源、不含 ECO 折扣）。<b>合格率</b> = 良品 ÷ 总产出，取既有质检口径 effQuality（产品标称良品率 − 抽检整改扣减，良品在按线结算同点累计，与分产品台账同源）——<b>本厂无按线独立不合格计数</b>，合格率按本线产品口径计，两线同产品时相同，如实标注。近 7 日 = 当日 + OEE 子账随日报翻页落账的最近 6 天（覆盖天数见格内），三率由分子分母汇算现算、不平均日率。本节只读显示，<b>不改任何生产参数</b>。</p>
+    <div class="econ" id="oee52Grid">
+      <div class="dcell wide"><div class="l">OEE 按线读数</div><div class="v mono" style="font-size:12.5px">载入中…</div></div>
+    </div>
+
+    <h3>班次绩效（R53 · 按班次对比）</h3>
+    <p class="hint">以 R49 班次边界（白班 08:00 / 夜班 20:00）切分既有台账：SHIFT53 在 step 交接同点对累计量快照做差——完成产量按线分列（OEE52 good 同源）、完成/迟交订单与罚金（ORD50 / totalFine 同源）、故障次数（FAULTLOG）与停机分钟（OEE52 故障桶合计，与 R52 同源）、CIP 次数（ESG.cipN+coN）、能耗电+汽（S.powerKwh / S.steamKg）。近 6 个班次成表对比（含当前进行班），每项数据源见表头；只读汇算零副作用（探针以指纹自证）。历史班次可由台账重算：SHIFT53.hist 随存档 shift53 字段往返保留，旧档无此字段时以当前累计量为基线重新起算并注明。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">班次绩效对比（近 6 班 · 白/夜交替 · 含当前班）</div><div class="v mono" id="shiftPerf53" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">尚无班次数据——开工并跨过一次换班（08:00 / 20:00）后成表。</div></div>
+    </div>
+
+    <h3>保养计划（R54 · TPM 预防性维护建议）</h3>
+    <p class="hint">按设备（3 工位 + 2 灌装线，与 R15 健康度同一批条目）列出：当前健康度（R15 口径：预警线 70 / 故障线 28）、累计运行时长（stepPM 与健康衰减同点累计的有负荷运行时长）、上次保养时刻（pmOnMaintDone 完成事件）/ 上次维修时刻（faultCleared 事件）、<b>预计下次应保养时点</b>——公式：应保养时点 = min（间隔到期， 健康衰减到预警线时刻），其中间隔到期 = 上次保养时刻（从未保养则建账时刻）+ 保养间隔 <b>4,320 仿真分钟</b>（CONFIG.r54.maintIntervalMin）；健康衰减到预警线时刻 = 当前时刻 +（健康度 − 70）÷（衰减率 0.055 ×（0.35 + 名义负荷 0.75））（衰减式与 stepPM 同构，名义负荷 CONFIG.r54.nominalUtil）。<b>建议优先级</b>分数 =（100 − 健康度）+ 紧迫项（应保养时点已过 +50；距今 1,440 分内按比例 0~50），≥80 高 / ≥45 中 / 其余低。<b>建议窗口</b>优先排进下一个<b>谷电时段</b>（00–06 时，CONFIG.r33 谷段口径不另立）且该线<b>无临期订单</b>（当前单/队列中该线产品订单交期不在 60 分临期阈值内，CONFIG.r12.dueWarnMinutes）——逐条理由在行内写明（健康度低于阈值 / 间隔到期 / 窗口合适 / 有临期订单需避让）。<b>只建议不自动执行</b>（与 R38 排产建议同纪律）：点「采纳」只把该设备标记为计划保养并记入生产日志——不停机、不改状态机、不动健康度；真正保养仍走既有 startMaintenance（调度台/点选卡），保养完成时计划标记自动清除。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">保养计划建议（按优先级排序 · 只建议不自动执行）</div><div class="v" id="maintPlan54" style="font-size:12.5px;line-height:1.7;font-weight:500">载入中…</div></div>
+    </div>
+
+    <h3>需求预测（R55 · S&OP 口径 · 带回测精度）</h3>
+    <p class="hint">按产品预测<b>下一生产日</b>的客户单量与瓶数。方法明示：<b>预测 = 订单到达模型期望 × 季节系数 × 近段实际到达率修正</b>——模型期望与客户单生成同式取期望（到达间隔 = CONFIG.r18.sat.arrivalBaseMin × 满意度间隔因子、均匀分布取均值；单规模 = [sizeMin, sizeMax] 均值 × 满意度规模因子）；季节系数 = 目标生产日 seasonInfo29 需求因子（间隔与规模各乘一次、瓶数口径合计 × 需求²，与模型本式一致）；修正系数 = 最近 2,880 仿真分钟（CONFIG.r55.fcWindowMin）内<b>实际到达瓶数 ÷ 同窗模型期望瓶数</b>（期望逐日按当日季节因子积分、满意度取窗口终点值近似），钳制 [0.5, 2.0]；窗口可用跨度 &lt; 120 分时修正 = 1 并标注样本不足。产品结构按目录均匀混合（模型本式；促销期选品倾斜不计入）。<b>回测</b>：对到达台账实有的每个完整历史生产日，以当日 00:00 为原点、只用原点之前到达数据重演同一预测式，与当日实际到达比，报 MAPE 与偏差方向（系统性高估/低估）；样本天数 = 台账实有完整日数，不足如实标注。到达台账在客户单到达事件点按 simMin 日界落账（与 SAT.arrivals 同点同源）。<b>R70 精度台账</b>：回测是事后重演，本台账改为<b>生成时点留存</b>——每个生产日在开工时点把当日预测冻结留存（只用当日 00:00 原点之前的数据、留存后不改），日终与实际到达逐日逐产品对账落账，给出滚动 7 日 MAPE 与平均偏差（正 = 系统性高估）和逐日精度表；样本 N = 已落账日数，N &lt; 5 时标注「样本积累中，精度读数仅供参考」；实际为 0 的日子按口径跳过并计数披露。<b>R71 校准建议</b>：精度台账下方把滚动偏差变成一条顾问式建议——建议系数 = 校准窗口（近 7 个已落账日）有效行 Σ实际 ÷ Σ预测，钳制 [0.5, 2.0]（沿用 R55 修正系数钳制传统，参数 CONFIG.r71）；样本 N &lt; 5 只显「样本不足，暂不给校准建议」、|偏差| &lt; 5% 容差显「偏差在容差内，无需校准」；给出系数时附样本内回测对照（系数套回同窗逐日重算的 MAPE/偏差，与原始并列），并明文标注<b>样本内回测，效果待新样本验证</b>。建议只展示，绝不自动改动预测函数的任何输出。本节纯只读：不下单、不改任何参数（探针以指纹自证零副作用）。<b>预测值，非承诺。</b></p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">下一生产日需求预测（按产品 · 预测值，非承诺）</div><div class="v mono" id="fc55Out" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+      <div class="dcell wide"><div class="l">回测精度（历史日逐日重演 vs 实际到达 · 样本 = 台账实有完整日）</div><div class="v mono" id="fc55Bt" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+      <div class="dcell wide"><div class="l">预测精度台账（R70 · 开工时点留存预测 vs 实际到达 · 随落账日积累）</div><div class="v mono" id="fca70Out" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+      <div class="dcell wide"><div class="l">预测校准建议（R71 · 顾问式 · 只建议不自动改预测）</div><div class="v mono" id="fcal71Out" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+    </div>
+
+    <h3>单瓶成本（R55 · 既有台账科目拆分）</h3>
+    <p class="hint">把当日与近 7 日总成本按<b>既有台账科目</b>拆到每瓶——只许用已有成本科目、不新造科目：原料 = Σ 台账 procure（采购台账实付口径）、电费 = Σ ledgerPowerCost（峰谷计价实付）、蒸汽 = Σ steamKg × 蒸汽单价、水费 = Σ waterM3 × 水单价、罚金分摊 = Σ fine、召回损失分摊 = Σ（recall 成品段 + rawRecall 上游段）、其他逐项列名 = 非原料变动成本 varCost / 固定费用 fixedCost（含人工与班次人工）/ 换型费 coCost / 备件与应急 spare。分项合计 ≡ Σ ledgerCost（与成本总账同一本账，探针以两条独立聚合路径对账、差 = 0 取整内并注明）。产量分母 = <b>OEE52 良品口径</b>（与 R52 OEE 节同源：当日 = oee52Today 双线良品、近 7 日 = oee52Agg 同口径汇算）。当日分段在日报翻页点（archiveDay）与 OEE52 同点落 hist + dayBase。本节只读汇算，不改任何台账。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">单瓶成本构成（当日 / 近 7 日 · 合计与每瓶）</div><div class="v mono" id="uc55Out" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">载入中…</div></div>
+    </div>
+
+    <h3>KPI 趋势（R60 · 五序列按日成线）</h3>
+    <p class="hint">把五条核心 KPI 按<b>已落账生产日</b>画成线，全部取既有日粒度台账、不新造数：<b>日产量</b>（瓶）与<b>日迟交罚金</b>（¥）取日报归档 data（与经营趋势/复盘同源）；<b>日单瓶成本</b>（¥/瓶）取 UC55 日账 cats 合计 ÷ 当日良品（R55 口径）；<b>日均 OEE</b>（%）取 OEE52 日账双线计数汇算后按 R52 三率式现算（分子分母汇算、不平均日率）；<b>日净碳排</b>（kg CO₂）取归档 carbonKg——R47 起的<b>净外购口径</b>（扣光伏自用抵减后计碳，与 ESG 三行对账同源）。三本日账在 archiveDay 同点落账、按归档序位对齐。窗口三档（近 7 日 / 近 30 日 / 全部已落账日）沿复盘既有窗口口径；样本天数 = 已落账日数，不足时如实显示已有天数并标注，<b>不补零、不编造</b>（某日单项台账缺失时该点略过并在图题标注缺数天数）。悬停或点按数据点看该日数值（与台账同值）。本节为 DOM 层 SVG 绘制（不占 DrawCall），纯只读零副作用；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后构建，读数与急切版一致）。</p>
+    <div class="seg" id="trend60Seg" role="group" aria-label="趋势窗口">
+      <button data-t60win="d7" class="on">近 7 日</button><button data-t60win="d30">近 30 日</button><button data-t60win="all">全部已落账日</button>
+    </div>
+    <div id="trend60Charts"><p class="hint" style="margin:8px 2px 0">趋势图待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</p></div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">数据点读数（点按图上圆点 · 与源台账同值）</div><div class="v mono" id="trend60Readout" style="font-size:12.5px;line-height:1.7;font-weight:500">尚无已落账日——点「新的一天」归档日报后，趋势按日成线。</div></div>
+    </div>
+
+    <h3>经营周报（R61 · 一键汇编 · 近 7 日）</h3>
+    <p class="hint">一键把近 7 日经营账汇编成一份周报——<b>只搬运不重算</b>：产量 / 订单 / 罚金取日报归档汇算（与经营复盘近 7 天同源）、双线 OEE 与主要停机桶取 R52 子账周汇算、班次对比取 R53 快照链已完成班次、单瓶成本取 R55 周汇算并列构成前三、现金与利润取现金账、ESG 三行与净碳排取归档三行字段（R47 净外购口径）、水平衡取 R50 台账累计 + 当日、报警统计取 R56 在册计数、下周展望取 R55 下一生产日预测与回测精度。每节标注<b>数据来源与统计窗口</b>；样本不足的节如实写「数据积累中」，不编造。下载为<b>自包含 HTML</b>（与页内版共用同一份分节行文本、数字同源同值；选型理由见交接文档 R61 节）。生成与汇编纯只读、零生产副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新，「生成」钮强制重汇编并留一条生产日志，与 R30 复盘同纪律）。</p>
+    <div>
+      <button class="btn" id="weekly61GenBtn">🧾 生成经营周报</button>
+      <button class="btn" id="weekly61DlBtn" disabled>⬇ 下载周报（HTML）</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">经营周报 · 页内版（分节排版 · 与下载文件同源同值）</div><div class="v" id="weekly61Out" style="font-size:12.5px;line-height:1.7;font-weight:500">尚未生成——点「生成经营周报」汇编近 7 日（打开抽屉后也会随懒构建自动生成）。</div></div>
+    </div>
+
+    <h3>月度评审（R72 · 自然月汇编 · 周报的月度姊妹篇）</h3>
+    <p class="hint">一键把<b>本自然月</b>经营账汇编成一份月度评审——<b>月界定义（模拟日历口径）</b>：生产日序号 = floor(仿真分钟 ÷ 1440)，每 <b>30 个生产日为一个自然月</b>（与月度目标 CONFIG.r50.targets.monthDays 同值同界），第 N 月覆盖生产日 (N−1)×30+1 至 N×30；归档条目按归档时点的生产日归属月份（R72 起归档落 dayIdx，旧归档按归档序位推定）。<b>目标达成</b>直读 R50「月度经营目标」同一汇算 monthAgg50（四项目标当月累计 / 目标 / 达成率，只搬运不重算）；<b>分节汇编</b>沿周报九节的同一源函数在月窗口重算（产量订单 / OEE / 班次 / 单瓶成本 / 现金利润 / ESG / 水平衡 / 报警 / 下期预测中可按月口径成立者），每节标注来源与窗口；<b>环比</b>与上一自然月同节读数对比，上月无已落账数据时如实写「首月无环比」不编造；本月未满时标注「本月进行中（已落账 N 日）」并给<b>按日均折算的月末投影</b>（月累计 ÷ 本月已过天数 × 30 天，投影口径、非实测）。下载为<b>自包含 HTML</b>（与页内版共用同一份分节行文本、数字同源同值，与周报同规格）。汇编纯只读、零生产副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新，「生成」钮强制重汇编并留一条生产日志，与周报同纪律）。</p>
+    <div>
+      <button class="btn" id="monthly72GenBtn">🗓 生成月度评审</button>
+      <button class="btn" id="monthly72DlBtn" disabled>⬇ 下载月度评审（HTML）</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">月度评审 · 页内版（分节排版 · 与下载文件同源同值）</div><div class="v" id="monthly72Out" style="font-size:12.5px;line-height:1.7;font-weight:500">尚未生成——点「生成月度评审」汇编本自然月（打开抽屉后也会随懒构建自动生成）。</div></div>
+    </div>
+
+    <h3>交接班报告（R82 · 本班一键汇编 · 交接班制度口径）</h3>
+    <p class="hint">把<b>当前所在班次</b>汇编成一份交接班报告——真实工厂交接班的班制仪式出口：窗口 = 本班实例（班次定义沿 R13：白班 08:00 起 720 分 + 夜班 720 分，与排班账 SHIFT53 快照链<b>同一边界、同一归属</b>——恰在交接边界分钟的落账归新班）。七节全部<b>只搬运既有台账同窗截取、不重算第二套</b>：① 本班产量（班次快照链做差总量 + 双线分列；分产品 = 批次谱系在册批次按灌装完成时刻落窗）；② 本班订单（履约台账 FN68 同窗到达 / 结算 / 迟交计数，金额 = 逐单单量 × 产品标价的结算货值、未扣让利与罚金，罚金另读结算台账同窗合计）；③ 本班报警（逐次触发日志同窗通过数 + R81 被抑制数 + 抖动 Top 源，R77 口径）；④ 本班设备（健康度跌破预警线清单 + 窗口内完成保养，TPM 台账同源）；⑤ 本班物料（采购事件流同窗到货 + 当前库存对安全线）；⑥ 本班资金（现金净变动 = 现金账派生余额现值 − 班次快照在本班起点同点增记的现金基线；旧存档基线缺失如实标注、不回溯编造）；⑦ 待办交接（进行中的召回 / 已到期未结订单 / 周期中段的罐，逐项列示、无则如实显无）。附<b>上一班产量对照</b>（与本班起点紧邻的已完成班次才给增减，无完整上一班窗口如实标注）。下载为<b>自包含 HTML</b>（与页内版共用同一份分节行文本、数字同源同值，沿 R61 周报选型）。汇编纯只读、零状态改动（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新，「生成」钮强制重汇编并留一条生产日志，与周报同纪律）。</p>
+    <div>
+      <button class="btn" id="ho82GenBtn">📋 生成交接班报告</button>
+      <button class="btn" id="ho82DlBtn" disabled>⬇ 下载交接班报告（HTML）</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">交接班报告 · 页内版（七节分节排版 · 与下载文件同源同值）</div><div class="v" id="ho82Out" style="font-size:12.5px;line-height:1.7;font-weight:500">尚未生成——点「生成交接班报告」汇编本班（打开抽屉后也会随懒构建自动生成）。</div></div>
+    </div>
+
+    <h3>数据体检（R84 · 七项只读自检 · 一键运行）</h3>
+    <p class="hint">把散在各轮的常驻自检与跨账对账收成一张体检表：点「运行数据体检」当场跑七项<b>只读</b>自检，逐项列示结论（通过 / 异常）与实测值，<b>异常点名到具体检查与数值</b>、不给笼统红灯。七项口径：① <b>守恒残差</b>——常驻守恒口径（仓库恒等式 __whCheck：库存 = 期初 + 入 − 出）+ 瓶账（累计成品 vs 分产品台账 Σ）；② <b>五本账交叉残差</b>（逐本列示）——罚金账（产品台账 vs 结算台账逐单）/ 现金账（派生余额恒等式逐项重算）/ 采购账（marketAudit 常驻对账）/ 召回账（成品段 + 上游段台账 vs 两事件流）/ 成本账（R55 单瓶成本日账 vs 台账成本做差）；③ <b>谱系完整率</b>——直读常驻自检 traceAudit34 既有结论（硬断言 + 字段填充率），不另算第二份；④ <b>订单台账一致</b>——到达台账与结算台账同事件点三路互证（R63 口径）；⑤ <b>报警日志完整</b>——逐次触发时刻落账率（R77）+ 抑制恒等 attempts = 通过 + 被抑制（R81）；⑥ <b>存档格式健全</b>——当前状态内存序列化 → 重解析往返（FSIM_SAVE 信封 + saveValidate 全口径 + 关键值一致）；⑦ <b>断言链总状态</b>——r36–r83 全部断言聚合，全真才算通过。架构纪律：能复用常驻检查函数的（守恒 / 谱系 / 采购 / 成本 / 抑制 / 断言链）一律直调既有函数取数，不另写会漂移的第二份口径。体检含断言链全量聚合、属重型汇算，<b>只在点「运行」时执行</b>（耗时数秒），平时节内只显最近一次结论；全程纯只读、不改任何台账（探针以指纹自证）。</p>
+    <div>
+      <button class="btn" id="hc84RunBtn">🩺 运行数据体检</button>
+    </div>
+    <div class="econ" style="margin-top:8px" id="hc84Out">
+      <div class="dcell wide"><div class="l">体检结论（七项汇总 · 异常逐项点名）</div><div class="v" id="hc84Summary" style="font-size:12.5px;line-height:1.7;font-weight:500">尚未运行——点上方「运行数据体检」当场跑七项只读自检（打开抽屉后节内只显最近一次结论，不自动重跑）。</div></div>
+      <div class="dcell wide"><div class="l">① 守恒残差（常驻守恒口径 __whCheck + 瓶账）</div><div class="v mono" id="hc84C1" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待首次运行。</div></div>
+      <div class="dcell wide"><div class="l">② 五本账交叉残差（罚金 / 现金 / 采购 / 召回 / 成本 · 逐本列示）</div><div class="v mono" id="hc84C2" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待首次运行。</div></div>
+      <div class="dcell wide"><div class="l">③ 谱系完整率（常驻自检 traceAudit34 既有结论）</div><div class="v mono" id="hc84C3" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待首次运行。</div></div>
+      <div class="dcell wide"><div class="l">④ 订单台账一致（到达口径 vs 结算口径 · R63 三路互证）</div><div class="v mono" id="hc84C4" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待首次运行。</div></div>
+      <div class="dcell wide"><div class="l">⑤ 报警日志完整（R77 逐次触发时刻落账率 + R81 抑制恒等）</div><div class="v mono" id="hc84C5" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待首次运行。</div></div>
+      <div class="dcell wide"><div class="l">⑥ 存档格式健全（内存序列化 → 重解析往返）</div><div class="v mono" id="hc84C6" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待首次运行。</div></div>
+      <div class="dcell wide"><div class="l">⑦ 断言链总状态（r36–r83 聚合 · 全真才算通过）</div><div class="v mono" id="hc84C7" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待首次运行。</div></div>
+    </div>
+
+    <h3>经营复盘包（R89 · 跨节汇编 · 一键简报）</h3>
+    <p class="hint">把开经营评审会要逐节翻的材料装订成一份简报——<b>全部由生成时刻各既有节的现行读数快照汇编，不新算任何口径、不编造任何数字</b>：① <b>月度评审摘要</b>（月度评审 R72 本月汇编的头条读数：产量 / 收入 / 成本 / 利润 / 环比与目标达成）；② <b>KPI 趋势近 30 日要点</b>（KPI 趋势 R60 五序列在近 30 日窗的首尾值与变化）；③ <b>三位顾问的当前结论原文</b>（产品组合顾问 R26 / 排产顾问 R38 / 预测校准顾问 R71 各自最新输出，逐字摘录并标注「建议性 · 非指令」，界面无输出时如实显「暂无」）；④ <b>交接班待办</b>（交接班报告 R82 第七节当前未结项清单原文）；⑤ <b>数据体检结论</b>（数据体检 R84 最近一次运行的七项结论；从未运行过则如实标注「未运行」，<b>简报不代跑、不冒充</b>）；⑥ <b>挑战进度</b>（经营挑战第二至五季 R32 / R64 / R75 / R85 当前完成数直读；本厂无独立第一季系统，沿 R76 在册注记）。每项数字旁标注<b>来源节与口径名</b>，简报尾附<b>来源清单</b>（六项：节名 + 口径 + 生成 sim 时刻）。下载为<b>自包含 HTML</b>（与页内版共用同一份分节行文本、数字同源同值，沿 R61 / R82 先例）。汇编纯只读快照、零状态改动（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新，「生成」钮强制重汇编并留一条生产日志，与周报同纪律）。</p>
+    <div>
+      <button class="btn" id="pack89GenBtn">🗂 生成经营复盘包</button>
+      <button class="btn" id="pack89DlBtn" disabled>⬇ 下载复盘简报（HTML）</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">经营复盘包 · 页内版（六节 + 来源清单 · 与下载文件同源同值）</div><div class="v" id="pack89Out" style="font-size:12.5px;line-height:1.7;font-weight:500">尚未生成——点「生成经营复盘包」汇编当前各节读数（打开抽屉后也会随懒构建自动生成）。</div></div>
+    </div>
+
+    <h3>罐组运营（R73 · 分罐周转 / 驻留 / 清洗 / 利用率）</h3>
+    <p class="hint">按罐看运营——<b>全部取既有事件点同点落账、不新建第二套账</b>：注 / 排事件在罐级唯一突变点（灭菌入罐与灌装拉料都经的 asepticAdd36）按罐记录（<b>注满</b> = 罐量升至罐容、<b>排空</b> = 占用罐量降至 0、<b>周转</b> = 一次注满之后发生排空的完整注满→排空循环，按排空落窗计数；占用判定带 <b>1% 罐容迟滞</b>——罐量升至 60 瓶（@罐容 6000）才记占用、降至 0 记排空：双线每步小量拉料与灭菌每步小量入罐使液位在零界高频抖动、裸跨零计数无运营含义，迟滞为工业历史库死区压缩同理，参数 CONFIG.r73.occFrac）；<b>产品驻留</b>直读批次谱系既有时间戳（入罐 = 调配出料完成 dischargeMin、出罐完成 = 灌装完成 fillEnd，驻留 = 两者之差），超参考线单列计数——参考线 <b>720 仿真分钟</b>（CONFIG.r73.dwellWarnMin）是<b>运营参考线、非质量判定</b>，超线只提示不触发任何质量动作；<b>罐级清洗</b> = 排空罐被异产品认领时的 CIP 净罐事件（与认领日志同点同源），灭菌链 CIP / 换产清洗在 ESG 台账既有落账点同点记数、与 ESG 全程累计并列对照；<b>利用率</b> = 非空（迟滞占用）时长占比，由罐体状态事件流积分（建账种子态 + 占用开始 / 排空事件），<b>不拿读数时瞬时状态采样冒充</b>（沿 R66 铁律）。调配罐组以<b>主调配罐为代表罐</b>同列（开批 / 出料在调配出料完成点配对落账）。窗口 = <b>近 7 日</b>（simMin 日界，与订单结构 / 履约漏斗同界）；台账自 R73 起落账，窗口未积累满时按实际时长计并明示，样本不足如实标注不编造。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">分罐周转（数据源：TK73 罐级事件流 · asepticAdd36 同点落账 · 近 7 日）</div><div class="v mono" id="tank73Turn" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">产品驻留（数据源：批次谱系 TRACE 既有时间戳 · 入罐 dischargeMin → 出罐完成 fillEnd）</div><div class="v mono" id="tank73Dwell" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">分罐清洗频次（数据源：TK73 罐级 CIP 事件 + ESG cipN / coN 同点记数）</div><div class="v mono" id="tank73Cip" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">分罐利用率（数据源：TK73 状态事件积分 · 非空时长 ÷ 窗口有效时长）</div><div class="v mono" id="tank73Util" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>供应商绩效（R74 · 记分卡 · 采购事件流口径）</h3>
+    <p class="hint">把双供应商从「参数设定」升级为「实测记分卡」——<b>全部取既有采购事件流 MARKET.buysLog</b>（卸料完成计价点逐笔落账：供应商 / 订购量 planQty / 到货量 qty / 承诺交期 leadPromised / 实际交期 leadActual / 成交额 spent 与计价三元组 base·idx·pm / 下单时刻 ordMin——ordMin 自 R74 起在下单事件点同点增记，R74 前旧笔无此字段、明细尾如实标「未记」不回溯编造），<b>不新建第二套账</b>。窗口两档：<b>近 30 日 / 全部已落账</b>，按交付落账时刻以 simMin 日界入窗（当前生产日 + 此前 29 日，与 R55 / R63 同界）。<b>准时判定口径明示</b>：实际交期 ≤ 承诺交期 + 容差 1 分（CONFIG.r35.onTimeTolMin，与 R35 台账及 buysLog.onTime 同判）；<b>短装判定</b>：到货量 &lt; 订购量 ×(1 − 0.5%)（CONFIG.r74.shortEps，与 R35 少送事件同阈），短装率 = 短装交付占比、平均短装幅度 = 短装笔的平均短缺比例；<b>交期读数</b> = 实际交期均值 / 平均偏差 / 最大偏差（实际 − 承诺）；<b>均价对照</b>：成交均价 = Σ成交额 ÷ Σ到货量，市场价指数同口径对照价 = Σ(到货量 × base × idx) ÷ Σ到货量（不含供应商倍率 pm 的市场口径，与 marketAudit 重算式同源），价差即供应商价格倍率的实测落点。窗口交付样本 &lt; 5 笔（CONFIG.r74.minSample，与 R35 统计最小样本同值）的比率类指标如实标「样本不足」、只报计数不编造。与抽屉「供应商台账」节（R35）分工：那节是全程累计的滚动统计，本节是<b>窗口化记分卡 + 双供应商同指标并排对比 + 最近 10 笔履约明细尾</b>。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="seg" id="sup74Seg" role="group" aria-label="供应商绩效窗口">
+      <button data-s74win="d30">近 30 日</button><button data-s74win="all" class="on">全部已落账</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">记分卡 · 供应商甲（数据源：采购事件流 buysLog · 窗口内交付落账逐笔汇算）</div><div class="v mono" id="sup74CardA" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">记分卡 · 供应商乙（同口径）</div><div class="v mono" id="sup74CardB" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">双供应商并排对比（同指标同行 · 同窗口）</div><div class="v mono" id="sup74Cmp" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">履约事件明细尾（最近 10 笔交付 · 全程口径、不随窗口切换）</div><div class="v mono" id="sup74Tail" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>订单结构（R63 · 到达与结算台账）</h3>
+    <p class="hint">把订单台账按结构拆开看——<b>全部取既有落账口径、不新造统计</b>：<b>单量分布 / 产品占比 / 均单与中位</b>取<b>到达台账</b> SAT.arrivals（客户单到达事件点逐单落账 {时刻 / 产品 / 单量}，与 R55 到达台账 FC55 同点同源）；<b>迟交集中度</b>取<b>结算台账</b> ORD63.settled（订单结算事件点逐单落账，与 ORD50 / MIXSTAT 同一事件点：产品 = 结算时在产产品、单量 = 结算时订单目标、迟交 = 逾期分钟 &gt; 0，与 MIXSTAT 产品归属同点同义）。窗口两档复用复盘既有定义（当日 / 近 7 日），落到订单台账的 <b>simMin 日界</b>（与 FC55 到达台账日界 floor(t/1440) 同界：当日 = 当前生产日、近 7 日 = 当前日 + 此前 6 个生产日）。单量分档档界在 CONFIG.r63.bucketEdges。产品占比为<b>到达口径（需求结构）</b>，与调度台「产品组合建议」的结算口径（MIXSTAT）分工不同、不混读。窗口内无单时如实写「数据积累中」，不编造。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="seg" id="ord63Seg" role="group" aria-label="订单结构窗口">
+      <button data-o63win="day">当日</button><button data-o63win="week" class="on">近 7 日</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">单量分布（数据源：到达台账 SAT.arrivals · 按单量瓶数分档）</div><div class="v mono" id="ord63Size" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">产品占比（数据源：到达台账 · 订单数与瓶数双口径）</div><div class="v mono" id="ord63Prod" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">迟交集中度（数据源：结算台账 ORD63.settled · 产品 × 单量档交叉）</div><div class="v mono" id="ord63Late" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">均单瓶数与中位单量（数据源：到达台账）</div><div class="v mono" id="ord63Avg" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>换型分析（R64 · SMED 口径 · 换型成本矩阵）</h3>
+    <p class="hint">把换型从「次数」拆到「成本」——<b>全部取既有换型事件、不新造统计</b>：事件流 <b>CO64.events</b> 在既有换型事件点同点落账（全厂换型与 CO_STATS 计数同点、按线换型与本线清线报废同点；R63 结算台账同先例），每条记起止产品 / 线别 / 模式（立即 / 排空）/ <b>排空分钟</b>（排空预约起表 → 触发的实测仿真分钟，立即换型恒 0，与 SMED 三段的排空段同口径）/ <b>损失瓶数</b>（清线报废当刻量，与产品台账 rejected 同点同值）/ <b>换型用水</b>（全厂换型按 utilities.changeoverEvent 定额 6.0 m³、实际入账在换型完成点与 ESG 换产计数同点同额；按线单独换型既有账本不单独计清洗水，记 0、不新造）。矩阵为<b>全程累计</b>（自重置 / 读档起的事件流全量，无窗口切换）；无样本的产品对如实留空写「无样本」，<b>不填 0 冒充发生过零成本换型</b>；事件流自 R64 起落账，R64 之前的换型只有 CO_STATS 计数、无逐条记录，不回溯编造。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">产品对矩阵 5×5（行 = 从产品 · 列 = 到产品 · 每格：次数 / 平均排空分钟 / 平均损失瓶）</div><div class="v" id="co64Matrix" style="font-size:12.5px;line-height:1.7;font-weight:500">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">按线汇总（换型总次数 / 总损失 / 占当期产量比例 · 当期 = 自重置以来累计产出）</div><div class="v mono" id="co64Lines" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">最贵换型对 Top 3（按平均损失瓶/次排序）</div><div class="v mono" id="co64Top" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>库龄分析（R65 · 在库托盘库龄与周转）</h3>
+    <p class="hint">把成品库的「货放了多久」算清楚——<b>全部取既有在库状态与出入库事件流、不新建第二套账</b>：在库托盘逐槽读 <b>SLOTS</b> 现态（产品 / 入库时刻 inAtMin，与 R9 逐货位模型、R20 库龄、R53 库位周转同源），每托按整托 <b>300 瓶</b>计（CONFIG.whBottlesPerCase，与码垛 / 仓库折托口径一致）；库龄 = 当前仿真时刻 − 入库时刻，<b>以仿真分钟换算</b>（60 仿真分钟 = 1 小时、1,440 仿真分钟 = 1 天，下同）。出库周转取 <b>SLOT53.events</b> 出库流水（AGV 叉起事件点落账）：R65 起出库事件增记产品字段（叉起当刻该货位在库托的产品、同点同源），R65 之前落账的出库事件未带产品、窗口内如实单列不回溯归属。长尾 Top 5 与仓库区「库位周转」节的滞留 Top 5 <b>同源同值</b>（同一批在库托盘、同一库龄口径，两处读数应一致）。空仓时如实写「当前无在库托盘」不编造。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">库龄分布（数据源：SLOTS 在库现态 · 档界在 CONFIG.r65）</div><div class="v mono" id="age65Dist" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">长尾托盘 Top 5（库龄最长的在库托盘 · 与库位周转节滞留 Top 5 同源）</div><div class="v mono" id="age65Top" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">分产品周转（在库托数 / 瓶数 / 平均库龄 + 近 7 日窗口出库托数）</div><div class="v mono" id="age65Prod" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">全库汇总（平均库龄 / 最长库龄 / 窗口出库）</div><div class="v mono" id="age65Sum" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>瓶颈雷达（R66 · 约束理论 TOC 口径 · 当日窗口）</h3>
+    <p class="hint">按约束理论看「今天到底卡在哪一环」——<b>忙时全部由既有状态机在 step 内同点落账</b>（BN66 忙时账与 R52 OEE 子账同一累计点：工位/产线按其实流 lastMove 与故障/保养/CIP/换型闸门判定忙碌、码垛按 palletizerState、出库按发货波次 SHIP.active、无菌缓冲按灭菌入罐/灌装拉料实流），<b>不用读数时的瞬时状态采样冒充忙时</b>。窗口 = <b>当日</b>（与日报 / OEE 当日同一翻页口径：日报归档点快照 dayBase 并清零窗口时长）；利用率 = 当日忙时 ÷ 当日窗口时长（仿真分钟），恒在 [0, 1]。<b>当前约束环节 = 利用率最高者</b>（同值取工艺顺序在前者），其排队/等待指标在第三节同列（灭菌队列量与段数、无菌罐液位与当日低液位时长、下线暂存占用、出库波次状态——均为既有读数）。本节为 DOM 条形图（不占 DrawCall），纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">当前约束环节（当日利用率最高者 · 判定口径见上）</div><div class="v mono" id="bn66Constraint" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">各环节利用率（当日 · 忙时 ÷ 窗口时长）</div><div class="v" id="bn66Bars" style="font-size:12.5px;line-height:1.6;font-weight:500">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">约束环节排队 / 等待指标（既有读数）</div><div class="v mono" id="bn66Queue" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>物流利用率（R67 · 物流设备忙时账 · 当日窗口）</h3>
+    <p class="hint">把仓库物流设备的「忙不忙、空跑多少」算清楚——<b>沿 R66 忙时账范式、全部在既有事件/步进点同点落账，读数时绝不瞬时采样</b>：AGV 与叉车的忙时/移动时长在<b>车辆步进点</b>（updateScene 车辆段）按步前→步后实测位移与步后任务/载荷状态增记（AGV 忙 = 有在途任务；叉车忙 = 位移中或持托作业中；移动 = 本步实测位移 &gt; 0；载荷移动 = 移动且托盘在车），码垛机忙时在 step 内与瓶颈雷达忙时账<b>同点</b>按码垛状态机增记。任务计数在既有完成事件点同点落账：AGV = 任务完成点（与库位周转流水的入/出事件同链交叉核对）、月台叉车 = 装车兑现点（与出库箱数 WH.outCases 同点）、码垛 = 满托完成增量（PAL.completed）。窗口 = <b>当日</b>（与瓶颈雷达同一翻页口径：日报归档点快照 dayBase 并清零窗口时长）；利用率 = 当日忙时 ÷ 当日窗口时长（仿真分钟），恒在 [0, 1]；<b>空驶占比 = 空载移动时长 ÷ 总移动时长</b>（空载 + 载荷 = 总移动，恒等）。当日尚无车辆窗口时长或无任务样本时如实写「数据积累中」不编造。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">车队汇总（当日 · 忙时 ÷ 窗口时长 · 空驶占比）</div><div class="v mono" id="lu67Fleet" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">按台次明细（每台一行：忙时 / 利用率 / 任务数 / 空驶占比）</div><div class="v mono" id="lu67Units" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">任务量（当日窗口 · 与既有事件流计数同源交叉核对）</div><div class="v mono" id="lu67Tasks" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>履约漏斗（R68 · 订单全程转化与滞留 · 近 7 日窗口）</h3>
+    <p class="hint">把近 7 日到达的订单按全程四段看清——<b>段定义全部对齐既有台账事件点</b>：<b>到达</b> = 客户单到达 / 手动入队事件点（与 SAT.arrivals 到达台账同点）；<b>已排产</b> = 订单被接单成为当前单（advanceOrderQueue 接单点，含开局当前单）；<b>已完工</b> = 订单结算事件点（与 ORD50 / MIXSTAT / ORD63 结算台账同点，对应成品已按单量产出入库）；<b>已出库</b> = 出库 FIFO 分摊口径（出库波次不逐单绑单，故以 SLOT53 出库事件流按时序、先完工先分摊的方式把出库托数分摊到已完工单，属<b>分摊口径非逐单实测</b>，节内明示）。窗口 = <b>近 7 日</b>（simMin 日界，与订单结构 / 需求预测台账同界），按到达时刻入窗；队列中被撤销的订单单列计数、不混入漏斗人口。<b>漏斗守恒</b>：到达数 = 已出库 + 进行中（未排产 / 生产中 / 已完工待出库三段在段数之和），恒等差在第三节与探针双验。分段滞留取已走完该段订单的实测时长（中位数与 P90，仿真分钟），样本不足如实标注。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">全程转化（近 7 日到达订单 · 四段计数与段间转化率）</div><div class="v mono" id="fn68Stages" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">分段滞留（已走完该段订单的时长中位数 / P90 · 仿真分钟）</div><div class="v mono" id="fn68Dwell" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">迟交归因与漏斗守恒（迟交单滞留最长段 · 恒等式双验）</div><div class="v mono" id="fn68Late" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>订单满足率（R79 · 供应链 OTIF / Fill-Rate 口径）</h3>
+    <p class="hint">把「到期该交的单，到底交了多少」按供应链 <b>OTIF / Fill-Rate</b> 口径算清——<b>全部只读既有台账、不新建第二套账</b>：人口 = 窗口内<b>已到期</b>订单（FN68 履约台账逐单记录，交期 dueMin 落入窗口且 ≤ 当前时刻，已撤销单不计入）；<b>订购瓶数</b>取到达台账既有口径（FN68 逐单 target，与 SAT.arrivals 同点落账）；<b>归属出库瓶数</b>走 <b>R68 漏斗 FIFO 分摊口径</b>（SLOT53 出库事件流按时序、先完工先分摊到已完工单，每托 = CONFIG.whBottlesPerCase 瓶，属<b>分摊口径非逐单实测</b>，节内明示不冒充）。四项读数：① <b>瓶数满足率</b> = 归属出库瓶数 ÷ 订购瓶数（总体 + 分产品各一行）；② <b>整单达成率</b> = 到期前足额出库（分摊累计 ≥ 订购量且出满时刻 ≤ 交期）的订单占比；③ <b>未满足构成</b>——到期未足额订单按现状分列（未完工 / 已完工未出库 / 部分出库），计数与瓶数缺口，分项合计与未满足总数恒等；④ <b>迟交且未满足</b>单列计数（迟交标与结算罚金台账同点同源：FN68.late = 结算逾期 &gt; 0，与 ORD63 结算台账迟交判定同式）。窗口两档（近 7 日 / 近 30 日，simMin 日界、按交期入窗，与 R55/R63/R68 同界）；到期样本不足 minSample 时如实标注、不编造。本节纯只读汇算、零副作用（探针以指纹自证）；按 R59 懒渲染口径接入（首次打开抽屉或 idle 冲刷后随抽屉节奏刷新）。</p>
+    <div class="seg" id="ot79Seg" role="group" aria-label="订单满足率窗口">
+      <button data-o79win="d7" class="on">近 7 日</button><button data-o79win="d30">近 30 日</button>
+    </div>
+    <div class="econ" style="margin-top:8px">
+      <div class="dcell wide"><div class="l">瓶数满足率（归属出库 ÷ 订购 · FIFO 分摊口径 · 总体与分产品）</div><div class="v mono" id="ot79Fill" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">整单达成率（到期前足额出库的订单占比 · OTIF 整单口径）</div><div class="v mono" id="ot79Whole" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">未满足构成（到期未足额订单按现状分列 · 计数与瓶数缺口 · 恒等校验）</div><div class="v mono" id="ot79Unmet" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+      <div class="dcell wide"><div class="l">迟交且未满足（与结算罚金台账迟交口径交叉）</div><div class="v mono" id="ot79Late" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活。</div></div>
+    </div>
+
+    <h3>报警管理（R56 · ISA-18.2 风格分级）</h3>
+    <p class="hint">把既有告警源统一收进本节分级管理——来源 = R23/R24 告警中心同一批信号（alerts23：设备故障 / 健康度预警 / 原料低水位 / 订单迟交 / 质检整改 / 备件 / 库龄 / 召回 / 现金等，判定零改动）+ 两路既有状态派生（无菌罐断供风险 = lineEta37 预计断供 ≤ 12 分，警告级；灭菌队列偏长、CIP 待执行为提示级）。<b>分级映射（CONFIG.r56）</b>：来源判定 bad → <b style="color:#f87171">紧急（红）</b>；warn → <b style="color:#fbbf24">警告（黄）</b>；派生提示源 → <b>提示（灰）</b>。每条报警带发生时刻、来源与状态（未确认 / 已确认 / 已搁置）；<b>确认</b>记确认时刻，<b>搁置</b> 120 仿真分钟（CONFIG.r56.shelveMin）到期自动回未确认，条件消除后自动转「已恢复」并在下方留痕。报警只做管理层——确认 / 搁置不改变任何生产状态（探针以指纹自证零副作用）；未确认紧急报警数在顶栏时钟旁红徽标计数。与上方「告警处置（R24）」分工：R24 管当日处置计数，本节管分级与全生命周期。</p>
+    <p class="hint"><b>洪水分析（R77 · ISA-18.2 / EEMUA 191 报警管理 KPI 口径）</b>：数据源 = 本节报警的<b>逐次触发落账</b>（每次「不活跃 → 活跃」触发在触发同点记入触发日志，含时刻 / 来源 / 级别；R77 之前的触发只有在册聚合计数、无逐次时刻，不回溯伪造——窗口统计以日志实际覆盖为准，事件不足如实标注）。窗口 = <b>近 7 日</b>（滚动 7×1440 仿真分钟）。四项口径（参数在 CONFIG.r77）：① <b>日均报警数</b> = 窗口触发数 ÷ 窗口天数，<b>峰值小时报警率</b> = 任一滚动 60 分钟窗口内触发数的最大值；② <b>洪水时段占比</b>——滚动 10 分钟窗口内触发 ≥ 10 次的时段（自各触发点起算窗口的并集）占窗口总运行时长比例（阈值参考 EEMUA 191 的洪水定义，为<b>本模拟采用口径</b>、非规范强制值）；③ <b>抖动报警 Top 5</b>——同来源相邻两次触发间隔 &lt; 10 分钟计一次抖动重复，按重复次数列示并给最短重复间隔；④ <b>分级构成</b> = 紧急 / 警告 / 提示三级触发占比（与上方分级口径同源）。汇算纯只读、零副作用。</p>
+    <p class="hint"><b>报警治理 · 同源重复抑制（R81 · ISA-18.2 治理口径）</b>：承接 R77 洪水分析的实测发现（抖动 Top 1「仓储库龄」33 次触发 32 次重复、最短间隔 0.03 分）。开启后，<b>同一报警源在抑制窗内（默认 10 仿真分钟，参数在 CONFIG.r81）的重复触发不再记为新触发</b>——不进逐次触发日志、不刷新发生时刻，而是落账为「被抑制」计数（逐源累计 + 总计，尝试总次数 = 通过 + 被抑制，恒等可查）；首次触发与窗外触发照旧。被抑制不是被删除：洪水分析格末行给窗口内逐源抑制数与抑制率，且抑制开启期间洪水四项 KPI 按「通过触发」口径计算（节内明示）。<b>默认关闭</b>——关闭时报警日志行为与既有口径逐值不变。开关与计数随存档保留。</p>
+    <p class="hint"><b>报警治理 · 报警搁置（R86 · ISA-18.2 shelving 口径，与 R81 抑制构成治理双杠杆）</b>：R81 抑制是系统按窗自动判定，本格是操作员主动搁置——对任一<b>报警来源</b>设搁置，三档时长（<b>240 / 720 仿真分钟 / 至本班结束</b>，参数在 CONFIG.r86），多源可独立搁置。搁置期内该源的触发尝试落账为「<b>搁置中</b>」（逐源计数），<b>不记通过、不记抑制</b>，且<b>搁置优先于抑制判定</b>；治理恒等扩为三路：<b>尝试 = 通过 + 被抑制 + 搁置中</b>，洪水分析格同步给搁置读数行。搁置的开始、手动提前解除、到期自动解除三类事件都写入搁置事件流并同步生产日志（审计可查）；到期分钟一到自动解除、其后触发照常判定。<b>无任何搁置生效时，报警行为与既有基线逐值不变</b>；搁置状态（来源、到期时刻、计数、事件流）随存档保留。与 R56 单条报警「搁置 120 分」分工：R56 管单条显示生命周期，本格管整源触发治理。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">当前报警（分级 · 紧急在前 · 未确认在前）</div><div class="v" id="alm56List" style="font-size:13px;line-height:1.8">—</div></div>
+      <div class="dcell wide"><div class="l">已恢复留痕（最近 · 条件消除自动转入）</div><div class="v" id="alm56Rec" style="font-size:12.5px;line-height:1.7">—</div></div>
+      <div class="dcell wide"><div class="l">洪水分析（R77 · 近 7 日 · ISA-18.2 / EEMUA 191 KPI）</div><div class="v mono" id="alm77Flood" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">报警治理 · 同源重复抑制（R81 · 默认关）</div><div class="v" id="supp81Panel" style="font-size:12.5px;line-height:1.7">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+      <div class="dcell wide"><div class="l">报警治理 · 报警搁置（R86 · 按来源 · 三档时长）</div><div class="v" id="shelve86Panel" style="font-size:12.5px;line-height:1.7">待懒构建激活（首次打开抽屉或首帧后 idle 冲刷）。</div></div>
+    </div>
+
+    <h3>事件回放（R56 · 当日关键事件时间轴）</h3>
+    <p class="hint">当日关键事件在生产日志落账的同一事件点同步记入事件流（开工 / 故障 / 维修完成 / 换型 / 召回 / CIP / 交接班 / 订单迟交等，分类规则见 CONFIG.r56 与 ev56Classify），每条带事件当刻的关键读数快照（产量 / 利润 / 原料液位 / 当前产品 / 订单进度——事件点当刻落账，不事后回算）。点任一事件：3D 场景飞往其关联设备并脉冲高亮（复用 R44 联动注册表），快照在下方展示；无设备关联的事件只展示快照。回放只读、零副作用。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">事件类型过滤</div><div class="v"><select id="ev56Filter" style="font-size:13px;padding:4px 8px;border-radius:6px;max-width:100%"><option value="all">全部类型</option><option value="start">开工</option><option value="fault">故障</option><option value="repair">维修/保养完成</option><option value="changeover">换型</option><option value="recall">召回</option><option value="cip">CIP</option><option value="handover">交接班</option><option value="late">订单迟交</option></select></div></div>
+      <div class="dcell wide"><div class="l">当日事件时间轴（点击回放）</div><div class="v" id="ev56List" style="font-size:12.5px;line-height:1.7">—</div></div>
+      <div class="dcell wide"><div class="l">事件快照（事件点落账读数）</div><div class="v mono" id="ev56Snap" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">点上方任一事件查看其当刻快照。</div></div>
+    </div>
+
+    <h3>情景推演（R48 · 数字孪生 what-if · R69 扩杠杆）</h3>
+    <p class="hint">对标 PepsiCo × Siemens 数字孪生 what-if（调研报告案例 1）：不真动产线，用模拟自身公式从<b>当前台账基线</b>向前推演一个生产日（1,440 仿真分钟）——产能走交期核定的名义瓶颈公式 nominalCapPerMin、罚金 ¥12/逾期分钟（CONFIG.r12）、新单到达走满意度到达模型期望（satArrival 间隔/规模因子）、补货走乙供应商提前期（CONFIG.r35）与安全线触发（CONFIG.r13）、原料价走 marketUnitPrice 现价 × 波动。推演纯读数、零副作用，不改任何台账。<b>以下全部是推演值，非实测。</b>R69 新增两根杠杆（参数在 CONFIG.r69）：<b>加班</b>——班次延长 0/1/2 小时，到达窗后按名义产能续产清队列，额外人力按既有工时账口径（班次段 laborPerMin × 排班系数）计入、边际收益单列；<b>灭菌扩链</b>——假设投第二条灭菌链，灭菌吞吐按实测 1.95× 折算（R26 定案：单链 16.0 分 → 双链 8.2 分），投资 ¥95,000 / 工期 300 分钟（CONFIG.r37 既有口径）仅作参考标注、不计入当日推演成本。两根杠杆都在中立位时，推演输出与 R48 基线逐值一致。</p>
+    <div class="ctl">
+      <div class="lab"><span>需求倍率（× 客户单到达率期望）</span><output id="wiMultOut48">×1.00</output></div>
+      <input type="range" id="wiMult48" min="0.7" max="1.5" step="0.05" value="1">
+    </div>
+    <div class="ctl">
+      <div class="lab"><span>原料价波动（× 原料单价，负 = 降价）</span><output id="wiFluctOut48">0%</output></div>
+      <input type="range" id="wiFluct48" min="-20" max="30" step="1" value="0">
+    </div>
+    <div class="ctl">
+      <div class="lab"><span>乙供应商延迟加码（提前期 + 分钟）</span><output id="wiDelayOut48">+0 分</output></div>
+      <input type="range" id="wiDelay48" min="0" max="30" step="1" value="0">
+    </div>
+    <div class="ctl">
+      <div class="lab"><span>加班杠杆（R69 · 班次延长，到达窗后续产清队列）</span><output id="wiOtOut69">+0 小时</output></div>
+      <input type="range" id="wiOt69" min="0" max="2" step="1" value="0">
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="tgl" id="wiPeakBtn48" aria-pressed="false">旺季：关（季节需求因子不计）</button>
+      <button class="tgl" id="wiSterBtn69" aria-pressed="false">灭菌扩链：关（单链口径）</button>
+      <button class="btn primary" id="wiRunBtn48">▶ 开始推演</button>
+    </div>
+    <p class="hint" id="wiBase48" style="margin-top:8px">基线（当前台账）：—</p>
+    <div class="econ" style="margin-top:6px">
+      <div class="dcell wide"><div class="l">推演结果（推演值 · 非实测 · 与基线对照）</div><div class="v mono" id="wiOut48" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">尚未推演——设好参数后点「开始推演」。基线情景 = 倍率 ×1.00 / 波动 0% / 延迟 +0 / 旺季关。</div></div>
+    </div>
+
+    <h3>交接班（R49 · 班次交接记录）</h3>
+    <p class="hint">真实工厂的班制仪式：每次换班（白班 08:00 / 夜班 20:00，R13 班制）在交接当时自动生成一条结构化交接记录，内容全部取自当时真实状态——未结故障与维修中设备、在制批次及所处阶段（调配八阶段状态机）、双线当前产品与无菌罐水位、临期 / 已迟订单、待执行 CIP、原料低水位告警。记录只读生成、零副作用（探针以生成前后状态指纹自证）；记录进生产日志并在此按班次倒序可查。接班确认只记确认时刻入档，不阻塞生产；未确认时本节与顶栏时钟旁有提示点。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0">
+      <button class="btn primary" id="handAckBtn49" style="display:none">✍ 接班确认（确认本班已接手）</button>
+      <span class="hint" id="handAckTxt49" style="margin:0">尚无交接记录。</span>
+    </div>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">交接记录（按班次倒序 · 最新在前 · 每条带生成摘要）</div><div class="v mono" id="handList49" style="font-size:12.5px;line-height:1.7;font-weight:500;white-space:pre-wrap">尚无交接记录——首次换班时刻（08:00 / 20:00）自动生成。</div></div>
+    </div>
+
+    <h3>质检抽检（实验室 · 影响良品率）</h3>
+    <p class="hint">实验室每 45 仿真分钟对当前批次抽检一次：合格无影响；临界 → 整改期 20 分钟内有效良品率 −0.3 个百分点；不合格 → 无菌库存隔离报废一批 + 整改期 30 分钟内 −0.6 个百分点。抽检结果写生产日志，这里看最近状态。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">抽检次数 / 不合格</div><div class="v mono" id="qcCounts" style="font-size:13px">0 / 0</div></div>
+      <div class="dcell"><div class="l">最近抽检</div><div class="v" id="qcLast" style="font-size:13px">尚未抽检</div></div>
+      <div class="dcell wide"><div class="l">当前有效良品率</div><div class="v mono" id="qcEff" style="font-size:13px">—</div></div>
+    </div>
+
+    <h3>设备可靠性与备件（MTBF / MTTR · 关键备件）</h3>
+    <p class="hint">故障修复时长取决于备件：有备件走标准时长并领用 1 件；无备件时长 ×2.2 并收紧急采购费（进成本台账），多出的时间维修工在现场等待备件送达。补货在调度台「关键备件」区（收费进台账，不凭空恢复）。MTBF = 累计运行时长 ÷ 故障次数，MTTR = 已修复故障的平均实际时长（自然修好与抢修同口径）。</p>
+    <div class="econ">
+      <div class="dcell"><div class="l">MTBF · 平均故障间隔（运行分钟）</div><div class="v mono" id="relMtbf" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">MTTR · 平均修复时长（分钟）</div><div class="v mono" id="relMttr" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">故障次数 / 已修复</div><div class="v mono" id="relFaults" style="font-size:13px">0 / 0</div></div>
+      <div class="dcell"><div class="l">备件库存 / 累计领用</div><div class="v mono" id="relSpares" style="font-size:13px">—</div></div>
+      <div class="dcell wide"><div class="l">备件费用（补货 + 紧急采购 · 已计入成本台账）</div><div class="v mono" id="relSpareCost" style="font-size:13px">¥0</div></div>
+      <div class="dcell"><div class="l">最低健康度（预测性维护）</div><div class="v mono" id="pmMinHealth" style="font-size:13px">—</div></div>
+      <div class="dcell"><div class="l">健康预警 / 已保养</div><div class="v mono" id="pmWarnMaint" style="font-size:13px">0 / 0</div></div>
+      <div class="dcell wide"><div class="l">保养费用（会话累计 · 已计入成本台账）</div><div class="v mono" id="pmCost" style="font-size:13px">¥0</div></div>
+    </div>
+    <p class="hint">预测性维护（R15）：关键设备（供应 / 调配 / 杀菌 + 三条灌装线）带健康度，随运行时长与负荷衰减；跌破 70 黄色预警（调度台与精益看板同步），跌到 28 触发劣化故障，故障修复后健康度只回到 72——预警期保养（停机 4 分钟 · ¥450 · 不耗备件）可恢复到 100、免于故障。参数在 CONFIG.r15。</p>
+
+    <h3>精益改善看板（工厂持续改进）</h3>
+    <ul class="doclist lean">
+      <li><span class="stchip">已落地</span><b>绘制调用治理</b> — 设备静态件深合并，Draw Call 2,867 → 592（R7）</li>
+      <li><span class="stchip">已落地</span><b>室内外物流分工</b> — 叉车退出室内、无人托盘车逐货位入/出库、防撞净距仪表（R8/R9）</li>
+      <li><span class="stchip">已落地</span><b>多订单排队与交期</b> — 队列自动接单、交期逾期标红（R10）</li>
+      <li><span class="stchip">已落地</span><b>批次抽检联动良品率</b> — 抽检不合格隔离报废 + 整改期降良品率（R10）</li>
+      <li><span class="stchip">已落地</span><b>单瓶能耗核算</b> — 水/电/汽每千瓶出数，进班次日报（R10）</li>
+      <li><span class="stchip doing">进行中</span><b>排空换型真机验收</b> — 预约换型已上线，待真机完整跑一单确认</li>
+      <li><span class="stchip">已落地</span><b>维修 / CIP 班组到场作业</b> — 故障时维修工赶赴设备抢修、CIP 时班组到罐区就位、抽检时质检员取样往返（R11）</li>
+      <li><span class="stchip">已落地</span><b>换型 SMED 计时</b> — 排空 / 清洗 / 调机首件三段实测计时 + 同模式对比（R11）</li>
+      <li id="smedLean"><span class="stchip doing">统计中</span><b>平均换型时长（本次会话累计）</b> — <span id="smedAvgTxt">尚无完成的换型记录</span></li>
+      <li><span class="stchip">已落地</span><b>订单交期与延误罚金</b> — 交期按量与产能自动核定、黄/红预警、逾期 ¥12/分钟从利润扣（R12）</li>
+      <li><span class="stchip">已落地</span><b>ECO 节能模式</b> — 电 −18% / 汽 −12%，灌装上限 −6%，单瓶能耗开/关分开可比（R12）</li>
+      <li><span class="stchip">已落地</span><b>备件与可靠性体系</b> — 备件库存领用/补货、缺货加时 + 紧急采购、MTBF/MTTR 累计（R12）</li>
+      <li><span class="stchip">已落地</span><b>第五个产品 · 苏打气泡水</b> — 独立配方 / 灭菌参数 / 瓶盖标签配色 / 台账，全链接入（R13）</li>
+      <li><span class="stchip">已落地</span><b>班次与夜班</b> — 白/夜两班自动轮换、夜班津贴入账 + 产能系数、夜间照明、日报分班小计（R13）</li>
+      <li><span class="stchip">已落地</span><b>线末自动码垛机</b> — 龙门整层码垛 460 箱/分（≥ 三线包装下线峰值 400），12 瓶/箱 × 25 箱 = 300 瓶/托与仓库口径一致，满托滑暂存位再由 AGV 上架（R14）</li>
+      <li><span class="stchip">已落地</span><b>批次全链追溯</b> — 调配批次谱系：配方/原料批 → 灭菌实测 → 灌装时段 → 抽检 → 成托 → 货位 → 波次/车次，点托盘或输批次号可查（R15）</li>
+      <li id="pmLean"><span class="stchip doing">监控中</span><b>预测性维护</b> — <span id="pmLeanTxt">健康度 — · 预警 0 次 · 保养 0 次</span>（R15）</li>
+      <li id="rawLean"><span class="stchip doing">监控中</span><b>原料供应链预警</b> — <span id="rawLeanTxt">液位 — · ETA —</span>（R13）</li>
+      <li><span class="stchip">已落地</span><b>灌装转盘 36 头实例化</b> — 灌装头/封盖头改 InstancedMesh + 阴影投射体审计，同口径实测攻坚至 ≤650 目标（R16）</li>
+      <li><span class="stchip">已落地</span><b>原料价格与采购决策</b> — 价格指数波动、补料量三模式按现价计价进台账、低价补满/高价等价建议（R16）</li>
+      <li><span class="stchip">已落地</span><b>大屏总览模式</b> — 一键隐藏全部面板，全屏 3D + 顶部大字 KPI 带（与主台账同源）+ 沿巡游轨迹低速环视，故障/预警在带内醒目提示，点任意处或 Esc 退出（R17）</li>
+      <li><span class="stchip">已落地</span><b>市场账目核对</b> — 罐车交付逐笔留痕重算 procure 与台账/日报三方对账，varCost 差值构成（质检/换型报废的原料内嵌）留痕可查，window.__marketAudit() 出结论（R17）</li>
+      <li><span class="stchip">已落地</span><b>码垛旁堆积节拍修复</b> — 分段埋点定案瓶颈在入库 AGV 往返（出托 8.2 秒/托 vs 入库交付 14.0 秒/托）：入库车增至 2 台 + 单趟耗时压缩（车速 6.8 · 转移 0.9 秒），复跑入库 6.1 秒/托反超、暂存 5→3 回落；码垛降速联动实测有害已撤销（R17）</li>
+      <li><span class="stchip">已落地</span><b>车辆时钟重挂（堆积总根源）</b> — R18 诊断定案：产量走仿真时钟、车辆走真实秒，慢 33 倍才是钉满主因；AGV/叉车/卡车改挂仿真时钟 ×min(倍速, 2.2) 补偿、耗电按工作量入账，出库链再平衡（叉车动态直达 + 一车 20 托 + 出库车 2 台），2× 暂存尾均 0.3–0.7、关补偿对照钉满（R18）</li>
+      <li><span class="stchip">已落地</span><b>客户满意度与声誉回路</b> — 按时率/抽检合格率/罚金拖拽滚动成 0–100 分，调度台与大屏可见；满意度调制客户新单到达率与规模（走既有订单队列），日报带当日均值与归因（R18）</li>
+      <li><span class="stchip">已落地</span><b>DrawCall 远景剔除</b> — 俯瞰时隐藏 231 件远景小件（近景自动恢复），待机实测 614 ≤ 620（R18）</li>
+      <li><span class="stchip">已落地</span><b>出库链提速 + 时间基准总表</b> — 波次内链速 1.97（1×）/2.04（2×）托/分 ≥1.75、交接位扩到 5 垛、库存压力成波解开「满架→堵产→冻进度→无波次」回路；全厂时间基准逐项审计成表，人员移动改乘倍速因子（R19）</li>
+      <li id="expLean"><span class="stchip doing">监控中</span><b>仓库扩容投资</b> — <span id="expLeanTxt">货位 99 位（3 排）· 未扩容</span>（R20）</li>
+      <li id="ageLean"><span class="stchip doing">监控中</span><b>库龄与滞销预警</b> — <span id="ageLeanTxt">最老在库 — · 临期 0 托 · 滞销 0 托</span>（R20）</li>
+      <li id="alertLean23"><span class="stchip doing">监控中</span><b>告警中心</b> — <span id="alertLeanTxt23">暂无告警 · 班次目标 0%</span>（R23）</li>
+      <li><span class="stchip">已落地</span><b>产能扩容投资</b> — ¥120,000 新建第 4 条灌装线：开工重排让位、施工围挡、完工同构上线，名义产能/交期/OEE 全含新线；四线峰值下码垛成瓶颈有告警（R23）</li>
+      <li><span class="stchip">已落地</span><b>多日经营趋势</b> — 日报归档扩到 30 天 + 结构化数据，抽屉四指标折线与月度汇总同源（R23）</li>
+      <li><span class="stchip">已落地</span><b>班次产量目标 + 停机归因</b> — 目标按名义产能自动核定、交接自动重计；停机时间按故障/CIP/换型/保养/停电/待料六桶分钟级归因，进日报（R23）</li>
+    </ul>
+
+    <h3>生产日志</h3>
+    <ul class="log" id="log"></ul>
+
+    <h3>现场标识与 Andon（R42 · 真实工厂对表）</h3>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">Andon 三色塔灯图例</div><div class="v" id="andonLegend42" style="font-size:12.5px;line-height:1.6;font-weight:500"><b style="color:#00c853">绿</b> = 运行中 · <b style="color:#e0a800">黄</b> = 待料 / 阻塞 / 健康度预警 · <b style="color:#e60012">红</b> = 停机 / 故障 / 换型 / CIP 清洗中 · 全灭 = 待机 / 停线。塔灯立于双灌装线（灌装位 + 封盖位）、UHT/灭菌链与码垛机，颜色由真实状态驱动（lineStatus / stationStatus / palletizerState + 健康度），仅自发光小几何、无点光源。</div></div>
+      <div class="dcell wide"><div class="l">地面划线开关</div><div class="v" style="font-size:12.5px;line-height:1.6;font-weight:500"><button class="hbtn" id="markingsToggle42">划线：开</button> 主车道黄边线（100 mm）/ 人行绿道（净宽 1.4 m）/ 斑马线 / 白色定置框 / 红色禁堆区 / 黄黑警戒纹，按 GB 2894-2025 安全色与 5S 惯例绘制（参数在 CONFIG.r42）；大屏模式默认开。卫生三区地面着色（清洁浅色 / 准清洁灰绿 / 一般灰）与管道介质色（GB 7231）为常驻呈现、不随此开关。</div></div>
+      <div class="dcell wide"><div class="l">人员净化与分区 PPE（R43）</div><div class="v" id="ppeLegend43" style="font-size:12.5px;line-height:1.6;font-weight:500">净化动线（南侧人行道 → 洁净间气锁门，单向不逆行）：<b>一更</b>（换鞋 · 私鞋/工鞋分柜 · 更衣柜）→ <b>二更</b>（洁净服柜 · 发网口罩发放）→ <b>洗手消毒</b>（感应龙头 ×4 · 消毒液浸泡槽 · 干手机）→ <b>风淋室</b>（双门互锁 · 两侧喷嘴墙 · 顶置风机）。分区 PPE 与区域清洁程度匹配（GB 14881）：清洁区 = 白连体服 + 发网 + 口罩 · 准清洁区 = 白工装 + 发网 · 一般区 = 蓝工装 + 安全盔；三名巡逻人员按<b>当前所在区即时换装</b>（简化：无换装动画，过区即换色/换头套，岗位固定人员按所属区着装），叉车司机 = 蓝工装 + 黄色安全帽；入口处有蓝色指令牌（必须戴发网/口罩、洗手消毒）。CIP 站对表标准四罐——酸 / 碱 / 热水 / 回收水逐罐挂铭牌，另补浓酸 · 浓碱配制小罐（紫环 = 酸碱）、汇管阀阵排、板式换热器、洗眼器与罐区围堰；CIP 运行时阀阵顶碟与汇管套管按<b>程序阶段</b>变色脉冲（预冲洗绿 → 碱洗紫 → 酸洗浅紫 → 热水消毒红），无 CIP 时为暗色待机。调配罐与无菌罐挂<b>状态牌</b>（运行中 / 已清洁 / 待清洗），随真实罐级与批次状态切换（参数在 CONFIG.r43）。</div></div>
+    </div>
+
+        <h3>全厂图例 · 2D↔3D 联动 · 面积自检（R44 · 真实感对表三）</h3>
+    <p class="hint">图例内容由 CONFIG 的各图例数据源现场拼装（区域三色读 CONFIG.r42.zones、管道介质色读 CONFIG.r42.pipes、Andon 读 R42 图例口径、PPE 读 CONFIG.r43.ppeZones、划线读 CONFIG.r42.markings）——改配置即改图例，不存在第二份会过期的静态文案。下方设备行可点：点行 → 3D 对应设备脉冲高亮 + 相机平滑飞过去；在 3D 里点设备 → 本节对应行滚动定位高亮（联动注册表从 stations / lines / 区域定义现场生成，与命令面板同哲学）。告警条目与谱系卡里的设备行同样可点（data-link44 委托）。</p>
+    <div class="econ">
+      <div class="dcell wide"><div class="l">全厂统一图例（与 CONFIG 同源拼装）</div><div class="v" id="legendPanel44" style="font-size:12.5px;line-height:1.65;font-weight:500">图例拼装中…</div></div>
+      <div class="dcell wide"><div class="l">设备联动目录（点行飞镜头 · 3D 点选反向定位到此）</div><div class="v" id="linkPanel44" style="font-size:12.5px;line-height:1.6;font-weight:500">联动目录生成中…</div></div>
+      <div class="dcell wide"><div class="l">面积比例自检（报告 1.2 经验比例 10 : 4 : 1.5 : 0.8 · 只报告不改布局）</div><div class="v" id="areaAudit44" style="font-size:12.5px;line-height:1.65;font-weight:500">量测中…</div></div>
+    </div>
+
+<h3>交接文档与验收清单（已移至代码仓库）</h3>
+    <p class="hint">交接文档与验收清单已移至代码仓库 docs/ 目录（R94 · 架构重构 Phase 0 出仓，页面内不再内嵌全文）：<a href="https://github.com/codelearner1024/factory-sim/blob/main/docs/handover-and-acceptance.md" target="_blank" rel="noopener">docs/handover-and-acceptance.md</a>。后续文档维护随版本提交在仓库内进行。</p>
+  </div>
+</aside>
+
+<!-- ======= CHANGEOVER CONFIRM ======= -->
+<div class="modal-overlay" id="coModal" role="dialog" aria-modal="true" aria-labelledby="coTitle">
+  <div class="modal">
+    <h3 id="coTitle">切换产品</h3>
+    <p id="coBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="coCancel">再想想</button>
+      <button class="btn" id="coDrain" title="不停线：当前产品灌装排空后自动换型，在制报废≈0">排空后换型（预约）</button>
+      <button class="btn primary" id="coConfirm">立即换型</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R20 WAREHOUSE EXPANSION CONFIRM ======= -->
+<div class="modal-overlay" id="expModal" role="dialog" aria-modal="true" aria-labelledby="expTitle">
+  <div class="modal">
+    <h3 id="expTitle">扩容货架 · 确认投资</h3>
+    <p id="expBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="expCancel">再想想</button>
+      <button class="btn primary" id="expConfirm">确认扩容（扣款开工）</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R23 LINE4 CONFIRM ======= -->
+<div class="modal-overlay" id="line4Modal" role="dialog" aria-modal="true" aria-labelledby="line4Title">
+  <div class="modal">
+    <h3 id="line4Title">新建第 4 条灌装线 · 确认投资</h3>
+    <p id="line4Body"></p>
+    <div class="modal-btns">
+      <button class="btn" id="line4Cancel">再想想</button>
+      <button class="btn primary" id="line4Confirm">确认投资（扣款开工）</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R24 PALLETIZER UPGRADE CONFIRM ======= -->
+<div class="modal-overlay" id="palUpModal" role="dialog" aria-modal="true" aria-labelledby="palUpTitle">
+  <div class="modal">
+    <h3 id="palUpTitle">码垛机高速化改造 · 确认投资</h3>
+    <p id="palUpBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="palUpCancel">再想想</button>
+      <button class="btn primary" id="palUpConfirm">确认改造（扣款开工）</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R37 SECOND STERILIZER CHAIN CONFIRM ======= -->
+<div class="modal-overlay" id="ster2Modal" role="dialog" aria-modal="true" aria-labelledby="ster2Title">
+  <div class="modal">
+    <h3 id="ster2Title">第二灭菌链 · 确认投资</h3>
+    <p id="ster2Body"></p>
+    <div class="modal-btns">
+      <button class="btn" id="ster2Cancel">再想想</button>
+      <button class="btn primary" id="ster2Confirm">确认投资（扣款开工）</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R29 LOAN CONFIRM ======= -->
+<div class="modal-overlay" id="loanModal" role="dialog" aria-modal="true" aria-labelledby="loanTitle">
+  <div class="modal">
+    <h3 id="loanTitle">申请贷款 · 确认条款</h3>
+    <p id="loanBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="loanCancel">再想想</button>
+      <button class="btn primary" id="loanConfirm">确认贷款（到账）</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R21 PROMO CONFIRM ======= -->
+<div class="modal-overlay" id="promoModal" role="dialog" aria-modal="true" aria-labelledby="promoTitle">
+  <div class="modal">
+    <h3 id="promoTitle">促销出货 · 确认决策</h3>
+    <div class="toggles" id="promoChips" style="margin-bottom:10px"></div>
+    <p id="promoBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="promoCancel">再想想</button>
+      <button class="btn primary" id="promoConfirm">确认开启促销</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R22 STRESS CONFIRM ======= -->
+<div class="modal-overlay" id="stressModal" role="dialog" aria-modal="true" aria-labelledby="stressTitle">
+  <div class="modal">
+    <h3 id="stressTitle">压力测试 · 确认</h3>
+    <p id="stressBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="stressCancel">再想想</button>
+      <button class="btn primary" id="stressConfirm">确认触发演练</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R33 BATCH RECALL CONFIRM ======= -->
+<div class="modal-overlay" id="recallModal" role="dialog" aria-modal="true" aria-labelledby="recallTitle">
+  <div class="modal">
+    <h3 id="recallTitle">批次召回 · 确认影响</h3>
+    <p id="recallBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="recallCancel">再想想</button>
+      <button class="btn primary" id="recallConfirm">确认发起召回</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= R34 RAW LOT RECALL CONFIRM ======= -->
+<div class="modal-overlay" id="rawRecallModal" role="dialog" aria-modal="true" aria-labelledby="rawRecallTitle">
+  <div class="modal">
+    <h3 id="rawRecallTitle">原料批次召回 · 确认影响</h3>
+    <p id="rawRecallBody"></p>
+    <div class="modal-btns">
+      <button class="btn" id="rawRecallCancel">再想想</button>
+      <button class="btn primary" id="rawRecallConfirm">确认发起原料召回</button>
+    </div>
+  </div>
+</div>
+
+<div class="fallback" id="fallback">
+  <p style="font-size:19px;font-weight:900">3D 引擎未能加载</p>
+  <p>Three.js 需要从 CDN 加载，请检查网络后刷新页面重试。</p>
+</div>
+
+<script src="assets/three.min.js"></script>
+<script>
+if(!window.THREE){
+  document.write('<script src="https:\/\/cdnjs.cloudflare.com\/ajax\/libs\/three.js\/r128\/three.min.js"><\/script>');
+}
+</script>
+<script>
+/* dev 分块入口: THREE 在场才按序加载全部 src 模块; 缺失时整组不加载只显 fallback,
+ * 与出货版 three-guard 顶层 return 语义一致 (document.write 保证解析期顺序执行)。
+ * 两处 dev 垫片 (出货版在单 IIFE 闭包内无此问题, 故只在 dev 入口):
+ * 1) 内核全局 var history 与 window.history (只读 getter) 撞名, 先重定义为可写数组;
+ *    本应用不使用 History API。
+ * 2) ui/bindings-r10 冷启动即调 refreshResume59 (出货靠 IIFE 内函数提升), 真实定义在
+ *    platform/r59-perf.js 后加载覆盖此桩; 冷启动 SAVE25 未定义、续档条默认隐藏,
+ *    桩返回 false 与原调用等价。
+ * 3) seasonInfo29 纯函数预置 (构建时自 core/kernel/cash29.js 抽取原文, 加载后同定义覆盖):
+ *    r55/r70 求值期调用, 出货靠 IIFE 提升。 */
+if(window.THREE){
+  Object.defineProperty(window, "history", { value: [], writable: true, configurable: true });
+  window.refreshResume59 = function(){ return false; };
+  window.seasonInfo29 = function seasonInfo29(simMin){
+    var C = CONFIG.r29.season;
+    var dayIdx = Math.floor(simMin / 1440);
+    var doy = ((dayIdx % C.yearDays) + C.yearDays) % C.yearDays;
+    var ph = 2 * Math.PI * (doy - C.peakDoy) / C.yearDays;
+    return { dayIdx: dayIdx, doy: doy,
+             name: doy < 90 ? "春季" : doy < 180 ? "夏季" : doy < 270 ? "秋季" : "冬季",
+             demand: 1 + C.demandAmp * Math.cos(ph), price: 1 + C.priceAmp * Math.cos(ph) };
+  };
+  document.write("<script src=\"src/core/prelude.js\"><\/script><script src=\"src/core/config.js\"><\/script><script src=\"src/core/state/products.js\"><\/script><script src=\"src/core/state/aseptic.js\"><\/script><script src=\"src/core/state/util-raw-wh.js\"><\/script><script src=\"src/core/kernel/market.js\"><\/script><script src=\"src/core/features/market-audit17.js\"><\/script><script src=\"src/core/kernel/veh-sat.js\"><\/script><script src=\"src/core/state/logi-slots.js\"><\/script><script src=\"src/core/kernel/palletizer-pal.js\"><\/script><script src=\"src/core/kernel/station-line.js\"><\/script><script src=\"src/core/kernel/dual-line36.js\"><\/script><script src=\"src/core/state/ledger.js\"><\/script><script src=\"src/core/state/global-s.js\"><\/script><script src=\"src/core/kernel/qc-orderq.js\"><\/script><script src=\"src/core/kernel/penalty-eco-spares.js\"><\/script><script src=\"src/core/kernel/shift-staff.js\"><\/script><script src=\"src/core/features/dayrep.js\"><\/script><script src=\"src/core/features/smed.js\"><\/script><script src=\"src/core/state/trace.js\"><\/script><script src=\"src/core/features/recall33.js\"><\/script><script src=\"src/core/features/raw-lots34.js\"><\/script><script src=\"src/core/features/trace-audit34.js\"><\/script><script src=\"src/core/kernel/pm.js\"><\/script><script src=\"src/platform/probes/r15.js\"><\/script><script src=\"src/core/kernel/blend-batch-bp.js\"><\/script><script src=\"src/ui/log.js\"><\/script><script src=\"src/core/kernel/changeover.js\"><\/script><script src=\"src/ui/bindings-r10.js\"><\/script><script src=\"src/ui/dispatch-r36.js\"><\/script><script src=\"src/core/features/exp20-age.js\"><\/script><script src=\"src/core/features/promo21.js\"><\/script><script src=\"src/core/features/stress22.js\"><\/script><script src=\"src/core/features/alert23.js\"><\/script><script src=\"src/core/features/oee52-sub.js\"><\/script><script src=\"src/core/features/alertc24.js\"><\/script><script src=\"src/core/kernel/ster37-ster2.js\"><\/script><script src=\"src/core/features/sched38.js\"><\/script><script src=\"src/core/kernel/palup.js\"><\/script><script src=\"src/core/kernel/exp4.js\"><\/script><script src=\"src/core/features/trend23.js\"><\/script><script src=\"src/core/kernel/step.js\"><\/script><script src=\"src/core/kernel/derived.js\"><\/script><script src=\"src/core/features/gate92.js\"><\/script><script src=\"src/ui/kpi-render.js\"><\/script><script src=\"src/render/scene-registry.js\"><\/script><script src=\"src/render/build-realism42.js\"><\/script><script src=\"src/render/build-realism43.js\"><\/script><script src=\"src/render/build-realism44.js\"><\/script><script src=\"src/render/build-realism45.js\"><\/script><script src=\"src/render/build-realism46.js\"><\/script><script src=\"src/render/build-realism47.js\"><\/script><script src=\"src/core/features/r48-twin.js\"><\/script><script src=\"src/core/features/r49-handover.js\"><\/script><script src=\"src/core/features/r50-water-targets.js\"><\/script><script src=\"src/platform/probes/r51-governance.js\"><\/script><script src=\"src/core/features/r52-oee.js\"><\/script><script src=\"src/core/features/r53-shift-slot.js\"><\/script><script src=\"src/core/features/r54-maint-cover.js\"><\/script><script src=\"src/core/features/r55-demand-cost.js\"><\/script><script src=\"src/core/features/r70-forecast-accuracy.js\"><\/script><script src=\"src/core/features/r71-calibration.js\"><\/script><script src=\"src/core/features/r56-alarm.js\"><\/script><script src=\"src/core/features/r57-cockpit.js\"><\/script><script src=\"src/core/features/r58-audit-big.js\"><\/script><script src=\"src/platform/r59-perf.js\"><\/script><script src=\"src/core/features/r60-trend.js\"><\/script><script src=\"src/core/features/r61-weekly.js\"><\/script><script src=\"src/core/features/r72-monthly.js\"><\/script><script src=\"src/render/r62-stage-readout.js\"><\/script><script src=\"src/core/features/r63-order-structure.js\"><\/script><script src=\"src/core/features/r64-changeover-cost.js\"><\/script><script src=\"src/core/features/r65-age.js\"><\/script><script src=\"src/core/features/r66-bottleneck.js\"><\/script><script src=\"src/core/features/r67-logistics-util.js\"><\/script><script src=\"src/core/features/r68-funnel.js\"><\/script><script src=\"src/core/features/r79-fulfillment.js\"><\/script><script src=\"src/core/features/r80-cashflow.js\"><\/script><script src=\"src/core/features/r81-suppression.js\"><\/script><script src=\"src/core/features/r86-shelving.js\"><\/script><script src=\"src/core/features/r82-handover-report.js\"><\/script><script src=\"src/core/features/r83-audit-verify.js\"><\/script><script src=\"src/core/features/r84-health.js\"><\/script><script src=\"src/core/features/r73-tank.js\"><\/script><script src=\"src/core/features/r74-supplier.js\"><\/script><script src=\"src/core/features/r75-challenge4.js\"><\/script><script src=\"src/core/features/r85-challenge5.js\"><\/script><script src=\"src/core/features/r77-flood-csv.js\"><\/script><script src=\"src/core/features/r78-scenario.js\"><\/script><script src=\"src/core/features/r87-scenario2.js\"><\/script><script src=\"src/core/features/r88-intensity.js\"><\/script><script src=\"src/core/features/r89-review-pack.js\"><\/script><script src=\"src/core/features/r90-fefo.js\"><\/script><script src=\"src/core/features/r92-readout.js\"><\/script><script src=\"src/core/features/r76-archive.js\"><\/script><script src=\"src/core/features/r69-levers.js\"><\/script><script src=\"src/render/build-shell-upstream.js\"><\/script><script src=\"src/render/build-aseptic-zone.js\"><\/script><script src=\"src/render/build-line.js\"><\/script><script src=\"src/render/build-warehouse-dock.js\"><\/script><script src=\"src/render/build-palletizer.js\"><\/script><script src=\"src/render/build-utilities.js\"><\/script><script src=\"src/render/build-cip-qc.js\"><\/script><script src=\"src/render/build-people.js\"><\/script><script src=\"src/render/logistics-controller.js\"><\/script><script src=\"src/render/build-safety-backdrop.js\"><\/script><script src=\"src/render/merge-static.js\"><\/script><script src=\"src/render/build-scene.js\"><\/script><script src=\"src/render/update-scene.js\"><\/script><script src=\"src/render/camera-tour.js\"><\/script><script src=\"src/ui/info-card.js\"><\/script><script src=\"src/ui/controls.js\"><\/script><script src=\"src/render/fps-quality.js\"><\/script><script src=\"src/render/profiling-farcull.js\"><\/script><script src=\"src/core/kernel/cash29.js\"><\/script><script src=\"src/platform/probes/r16.js\"><\/script><script src=\"src/ui/big-screen.js\"><\/script><script src=\"src/platform/probes/r17.js\"><\/script><script src=\"src/platform/probes/r18-pump.js\"><\/script><script src=\"src/platform/probes/r19.js\"><\/script><script src=\"src/platform/probes/r20.js\"><\/script><script src=\"src/platform/probes/r21.js\"><\/script><script src=\"src/platform/probes/r22.js\"><\/script><script src=\"src/platform/probes/r23.js\"><\/script><script src=\"src/platform/probes/r24.js\"><\/script><script src=\"src/core/features/demo25.js\"><\/script><script src=\"src/platform/save.js\"><\/script><script src=\"src/platform/probes/r25.js\"><\/script><script src=\"src/core/features/mix26.js\"><\/script><script src=\"src/platform/probes/r26.js\"><\/script><script src=\"src/platform/probes/r27.js\"><\/script><script src=\"src/platform/probes/r28.js\"><\/script><script src=\"src/core/features/review30-tasks.js\"><\/script><script src=\"src/core/features/chal32.js\"><\/script><script src=\"src/ui/cmdk32.js\"><\/script><script src=\"src/platform/probes/r29.js\"><\/script><script src=\"src/platform/probes/r30.js\"><\/script><script src=\"src/core/features/r31-review.js\"><\/script><script src=\"src/core/features/r32-pallet-stack.js\"><\/script><script src=\"src/platform/probes/r33.js\"><\/script><script src=\"src/platform/probes/r34.js\"><\/script><script src=\"src/core/features/sup35-auditpack.js\"><\/script><script src=\"src/core/features/audit83-impl.js\"><\/script><script src=\"src/core/features/csv77.js\"><\/script><script src=\"src/platform/loop-boot.js\"><\/script>");
+}
+else { document.getElementById("fallback").classList.add("show"); }
+</script>
+</body>
+</html>

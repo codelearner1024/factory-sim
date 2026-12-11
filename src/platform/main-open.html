@@ -1,0 +1,27 @@
+<script>
+/* ============================================================================
+ * 食品饮料工厂 · 3D 仿真（V6）— 架构总览（接手人先读这里，完整交接文档内嵌于页面
+ * 「数据」抽屉底部的「交接文档」一节，与本注释保持一致）
+ * ----------------------------------------------------------------------------
+ * 部署结构 = index.html + assets/three.min.js（本地资产）；业务代码全在 index.html 一个文件里，故用「分节横幅 + 模块对象」模拟模块边界：
+ *   [M0] CONFIG 配置层      —— 所有可调参数集中一处，业务代码禁止再写魔数
+ *   [M1] 仿真内核 SimCore   —— 纯数据：状态 S / 工位 Station / 产线 Line / 队列 queue /
+ *                              故障 / CIP / 换产记账。与渲染完全解耦：内核不碰 THREE，
+ *                              只通过 step(dtMin) 推进、通过只读派生函数对外供数。
+ *   [M2] 场景层 Scene       —— 分区 builder：buildShell / buildUpstream / buildWarehouseDock /
+ *                              buildUtilities（公用工程）/ buildAsepticZone（杀菌无菌大区）/ buildCipStation / buildQcLab /
+ *                              buildPeopleLogistics（人员物流）/ buildSafety（安全标识）/ buildSignage
+ *   [M3] 设备层 Equipment   —— 每类设备一个具名 builder（buildLine 等）+ 共享部件工厂
+ *                              （gaugeMesh / handwheel / flange / controlCabinet / alarmTower /
+ *                                railingRun / ladder / starWheel / lamp，新增小件请加到这里复用）
+ *   [M4] 相机层 Camera      —— 轨道阻尼 / 预设机位 flyTo / 样条巡游 + 解说点 TOUR_STOPS / 碰撞 / 遮挡淡出 / 顶棚模式
+ *   性能（横切）            —— CONFIG.perf 预算：像素比/阴影上限、动画 LOD（updateScene 内）、
+ *                              主循环帧率采样 + 自适应降级、顶栏帧率显示（默认关）
+ *   [M5] UI 层              —— 控制条 / 调度台 / 信息卡 / 数据抽屉，只读 S 并调用内核接口
+ * 接口约定（内核 → 渲染）：渲染层每帧读 S、stations、lines 与 stationStatus()/lineStatus()
+ *   返回的 STATUS 枚举来驱动动画与灯色；禁止渲染层直接改队列/账本。改参数只动 CONFIG。
+ * 术语表（全码统一）：Line=灌装产线对象，Station=上游共享工位，queue=该工位待处理瓶数（瓶），
+ *   capQ=产线内「已灌装待封盖」队列，faultLeft=剩余故障分钟，simMin=仿真时钟（分钟）。
+ * ========================================================================== */
+(function(){
+"use strict";

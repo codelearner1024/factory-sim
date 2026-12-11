@@ -7,9 +7,13 @@
 本仓库在每轮构建交付后，把当时的 `index.html` + `assets/` + `space.json` 同步进来并提交，
 于是获得完整的 git 提交记录、diff 与标签；它就是这个项目的版本账本。
 
-## 结构
-- `index.html` — 全部业务代码（单文件：CONFIG 配置层 / 仿真内核 / Three.js 场景 / 相机 / UI，分节与交接文档也在其中，页面数据抽屉内有内嵌版交接文档）
-- `assets/three.min.js` — 自托管的 Three.js
+## 结构（R95 架构重构 Phase 1 起：src/ 为源码真相）
+- `src/` — 模块源码（按 ARCHITECTURE_PLAN_V2 §4.2 函数簇切分：`core/config`、`core/state`、`core/kernel`、`core/features/*` 每轮一节、`render/`、`ui/`、`platform/` 存档与探针）。改代码改这里，不要直接改 `index.html`。
+- `scripts/build.mjs` — 朴素拼接构建（无打包器）：先校验（清单完整性 / 每模块单独可解析 / 拼接后主脚本可解析）再写文件；按原序拼接 `src/` 产出根目录 `index.html`，并产出 `dev.html` 分块入口（多 script 标签按序加载 `src/` 模块，备自托管）。用法：`node scripts/build.mjs`。
+- `index.html` — 构建产物（出货形态：index.html + assets/three.min.js）。函数体与全局名与拆分前逐字一致，拼接接缝仅每模块首行 `"use strict";`。
+- `dev.html` — 分块版 dev 入口（构建产物，只产出不部署）。
+- `assets/three.min.js` — 自托管的 Three.js r128（vendored 原样，外链加载不内联）
+- `docs/handover-and-acceptance.md` — 交接文档与验收清单（R94 Phase 0 自页面出仓，此后随版本提交维护）
 - `space.json` — 工件元信息
 
 ## 版本与标签

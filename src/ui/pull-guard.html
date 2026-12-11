@@ -1,0 +1,61 @@
+<script>
+/* ===== 全局下拉刷新强拦截（本轮唯一改动点，勿删） =====
+ * 为什么上一轮不够：overscroll-behavior + 仅画布上的 touchmove preventDefault 只管得到
+ * 「手势从画布开始」的情况；从顶栏 / KPI 条 / 控制条 / 抽屉把手等非画布元素开始下拉时，
+ * 手势沿滚动链传到页面，仍会触发浏览器 pull-to-refresh。
+ * 本守卫在 <body> 后第一时间注册（不等建场），document 捕获阶段 + {passive:false}：
+ *  - touchstart 记录起点与命中的可滚容器（沿 DOM 上溯查 computed overflow）；
+ *  - touchmove 时：无可滚容器命中（画布/顶栏/控制条空白/信息卡等）一律 preventDefault；
+ *    命中可滚容器则仅放行其内部滚动，滚到顶继续下拉（scrollTop<=0 && dy>0）或滚到底
+ *    继续上拉（dy<0）时 preventDefault 掐断链式传导；容器本身不可滚时同样拦截。
+ *  - 画布镜头手势走 Pointer Events（initControls），与 touch 默认行为无关：
+ *    这里对画布 touchmove 的 preventDefault 不会误杀单指旋转 / 双指缩放（双指亦拦截默认）。
+ *  - window scroll 兜底归零：body 已 position:fixed，正常不会滚，万一被顶动立即拉回。 */
+(function(){
+  var startY = 0, startX = 0, active = false;
+  var scrollEl = null, scrollAxis = "y", scrollStuck = false;
+  function findScrollable(node){
+    while(node && node !== document.body && node !== document.documentElement){
+      if(node.nodeType === 1 && window.getComputedStyle){
+        try {
+          var cs = window.getComputedStyle(node);
+          var oy = cs.overflowY, ox = cs.overflowX;
+          var canY = (oy === "auto" || oy === "scroll"), canX = (ox === "auto" || ox === "scroll");
+          if(canY && node.scrollHeight > node.clientHeight + 1) return { el: node, axis: "y", stuck: false };
+          if(canX && node.scrollWidth > node.clientWidth + 1) return { el: node, axis: "x", stuck: false };
+          if(canY || canX) return { el: node, axis: canY ? "y" : "x", stuck: true };
+        } catch(err){ /* getComputedStyle 异常时按无容器处理，守卫仍会拦截 */ }
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+  document.addEventListener("touchstart", function(e){
+    if(e.touches && e.touches.length === 1){
+      active = true;
+      startY = e.touches[0].clientY; startX = e.touches[0].clientX;
+      var found = findScrollable(e.target);
+      scrollEl = found ? found.el : null;
+      scrollAxis = found ? found.axis : "y";
+      scrollStuck = found ? found.stuck : false;
+    } else { active = false; scrollEl = null; }
+  }, { passive: true, capture: true });
+  document.addEventListener("touchmove", function(e){
+    if(!e.cancelable) return;
+    if(!e.touches || e.touches.length !== 1 || !active){ e.preventDefault(); return; }
+    var dy = e.touches[0].clientY - startY, dx = e.touches[0].clientX - startX;
+    if(!scrollEl || scrollStuck){ e.preventDefault(); return; }
+    if(scrollAxis === "x"){
+      if(Math.abs(dy) > Math.abs(dx)){ if(dy > 0) e.preventDefault(); return; }
+      if(scrollEl.scrollLeft <= 0 && dx > 0) e.preventDefault();
+      else if(scrollEl.scrollLeft + scrollEl.clientWidth >= scrollEl.scrollWidth - 1 && dx < 0) e.preventDefault();
+      return;
+    }
+    if(scrollEl.scrollTop <= 0 && dy > 0) e.preventDefault();
+    else if(scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 1 && dy < 0) e.preventDefault();
+  }, { passive: false, capture: true });
+  window.addEventListener("scroll", function(){
+    if(window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+  }, { passive: true });
+})();
+</script>

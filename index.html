@@ -1635,6 +1635,7 @@ if(!window.THREE){
  * ========================================================================== */
 (function(){
 "use strict";
+"use strict";
 /* ================= R59 · 冷启动性能治理（状态与打点，先于 CONFIG 定义） =================
  * PERF59 = 冷启动分段打点（performance.now()，导航相对毫秒）：tScript 脚本开始执行 /
  * tEvalEnd 脚本求值结束（scheduleBoot 前置位）/ tBootStart bootFactory 进入 / sceneMs
@@ -1786,6 +1787,7 @@ var fmt = function(n){ return Math.round(n).toLocaleString("zh-CN"); };
 var fmtMoney = function(n){ var r = Math.round(n); return "¥" + (r === 0 ? "0" : r.toLocaleString("zh-CN")); };   /* R18：归一负零——利润 −0.0x 时 Math.round 得 −0、toLocaleString 会渲染成「¥-0」（审计 P2 指出），统一显 ¥0 */
 if(!window.THREE){ $("fallback").classList.add("show"); return; }
 
+"use strict";
 /* ================= [M0] CONFIG · 全局可调参数（改行为先改这里） =================
  * 单位约定：速度=瓶/分，时长=仿真分钟，金额=人民币元；公用工程三分计量：水=m³、电=kWh、蒸汽=kg（V6 起，见 CONFIG.utilities）。 */
 var CONFIG = {
@@ -3635,6 +3637,7 @@ var CONFIG = {
  * key 同时用作 STATUS_COLORS 的键与灯光/信息卡的语义标识，改名需全码同步。 */
 var STATUS = { RUNNING:"run", FAULT:"fault", STARVED:"starved", BLOCKED:"blocked", CHANGEOVER:"changeover", IDLE:"idle", OFF:"off" };
 
+"use strict";
 /* ================= [M1] 仿真内核 · 产品目录 =================
  * blendFactor/fillFactor：同一设备跑不同产品的工艺系数（碳酸灌装慢、矿泉水快）；
  * price/cost/quality 进入分产品账本，换产后互不追溯（见 ledger）。 */
@@ -3709,6 +3712,7 @@ function activeStages(p){
 }
 function stageDuration(st, p){ return st.id==="mix" ? recipeOf(p).mixMinutes : st.dur; }
 function sterProcOf(p){ return CONFIG.sterilizeProcess[(p||product).id] || CONFIG.sterilizeProcess.lemon; }
+"use strict";
 /* ================= [M1] R1 · 无菌库存 ASEPTIC + 杀菌在制批次 STER_FEED =================
  * ASEPTIC.stock（瓶当量）是杀菌→灌装之间唯一的物料库存：杀菌处理往里加、灌装拉料往外扣，
  * 渲染层液位与信息卡只读它，禁止在别处另存一份「无菌量」。换产时随清线一并报废（见 startChangeover），
@@ -3817,6 +3821,7 @@ function sterBatchInfo(){
   return { num: STER_FEED.num, productId: STER_FEED.productId, productName: STER_FEED.productName, phase: "杀菌处理 / 无菌暂存中" };
 }
 
+"use strict";
 /* ================= [M1] R2 · 公用工程 + 仓储物流联动状态（UTIL / RAW / WH / SHIP） =================
  * 这一组是「辅助系统」的单一事实源，全部在 step() 末尾的 stepR2(dtMin, produced, sterMove, supMove) 里推进，
  * 渲染层（锅炉火焰/烟气、空压灯、水位视管、冷库门、叉车/AGV 门控、卡车/罐车动线）与抽屉「公用工程状态」只读它们。
@@ -3857,6 +3862,7 @@ function rawEtaText(){
   if(RAW.etaMin >= 180) return Math.floor(RAW.etaMin / 60) + " 小时 " + Math.round(RAW.etaMin % 60) + " 分";
   return Math.round(RAW.etaMin) + " 分钟";
 }
+"use strict";
 /* ================= [M1] R16 · 原料市场与采购（MARKET） =================
  * 价格指数 idx（基准 1.00）：每 tickMinutes 仿真分钟跳一期——均值回归把价格拉回
  * 基准、随机冲击制造波动（糖/浓缩液等大宗原料的典型走势），钳在 [idxFloor, idxCeil]。
@@ -3940,6 +3946,7 @@ window.__market = function(){
            orderMode: RAW.orderMode, advice: rawAdvice(),
            buys: { qty: Math.round(MARKET.buyQty), spent: Math.round(MARKET.buySpent * 100) / 100, count: MARKET.buyCount, last: MARKET.lastBuy } };
 };
+"use strict";
 /* ================= [M1] R17 · 市场账目核对留痕（AUDIT17 / marketAudit） =================
  * R16 的计价口径把原料账拆成两条腿：① 正常产量——生产结算 varCost 只记非原料部分
  * （product.cost − rawCostPerBottle），原料改由罐车交付在 procure 按实到量 × 基准价 ×
@@ -4011,6 +4018,7 @@ function marketAudit(){
 }
 window.__marketAudit = marketAudit;
 
+"use strict";
 /* ================= [M1] R18 · 高倍速物流补偿（VEH）+ 客户满意度与声誉回路（SAT） =================
  * VEH：R17 诚实边界的收口——AGV/叉车原本按真实秒运行、产量按仿真倍速放大，≥2× 持续
  * 运行时车辆节拍相对产量缩水、暂存必再封顶。本轮补偿：倍速 >1 时车辆更新步长
@@ -4197,6 +4205,7 @@ window.__sat = function(){
            arrivals: SAT.arrivals.length, queueLen: ORDERQ.length, dayText: satDayText() };
 };
 var SHIP = { active: false, loadCases: 0, targetCases: 0, loadAcc: 0, trips: 0, nextWaveAt: CONFIG.r2.shipWaveOrderStep };
+"use strict";
 /* ================= R9 · 逐货位物流状态（LOGI / SLOTS） =================
  * LOGI = 渲染侧物流任务状态（与内核 WH 同源守恒，事件点见 syncWhStock）：
  * stage[] 下线暂存位上的托盘队列 {seq 全局入库序号, productId, posIdx 暂存位号}——内核 stepR2 只把
@@ -4224,6 +4233,7 @@ function dockStatusText(){
   }
   return WH.stockCases >= 8 && S.orderDone >= SHIP.nextWaveAt ? "波次待发 · 空车待命" : "空车待命 · 暂无发货波次";
 }
+"use strict";
 /* ================= R14 · 码垛机内核 PAL（包装线末端 · 龙门整层码垛） =================
  * 取代 R9 的「按产量直接折托」：成品良品瓶（S.finished 增量）先攒够 bottlesPerCase 成整箱、
  * 进进料缓冲队列 caseQueue；码垛机以 rateCasesPerMin 的额定速率把箱子逐箱送上成层台，
@@ -4581,6 +4591,7 @@ function stepR2(dtMin, produced, sterMoveVal, supMoveVal){
   UTIL.coldTemp += (coldT - UTIL.coldTemp) * Math.min(1, dtMin*0.25);
 }
 
+"use strict";
 /* ================= [M1] 仿真内核 · 上游共享工位 Station（各产线共用） =================
  * Station 字段：queue 待处理量 / done 累计出料（R92 改名：调配→灭菌 / 灭菌→无菌罐，卡面按工位标注去向） / faultLeft 剩余故障分钟 /
  * lastMove·lastCap·lastDt 上一步实际流量与额定能力（供利用率与瓶颈计算，避免渲染层反推）。 */
@@ -4600,6 +4611,7 @@ for(var _li=0; _li<CONFIG.lineCount; _li++){ (function(i){
     fillRate:function(){ var pp36 = (this && this.pid && typeof prodById==="function") ? (prodById(this.pid)||product) : product; return S.filler*pp36.fillFactor*(ECO.on ? 1-CONFIG.r12.ecoCapCut : 1) * shiftCapacityFactor(); } });   /* R36：灌装速度按本线产品的 fillFactor，不再跟全局产品 */   /* R12：ECO 开启时灌装上限打折（变频降速），关掉即恢复；R13：再乘班次产能系数（夜班 ×0.92） */
 })(_li); }
 var QUEUE_CAP = CONFIG.queueCap, LINE_Q_CAP = CONFIG.lineQueueCap;
+"use strict";
 /* ================= [M1] R36 · 双线独立生产（每线一产品 + 无菌分区 + 按线结算） =================
  * lineProd36(l)：本线当前产品对象。setLineProduct36(l, np)：本线单独换型——只清本线
  * 在制（报废记入旧线产品台账，与全厂换型清线同口径）、只停本线 CO_MINUTES 分钟，
@@ -4736,6 +4748,7 @@ window.__r36 = function(){
 };
 var CO_MINUTES = CONFIG.changeoverMinutes, CO_FEE = CONFIG.changeoverFee;
 
+"use strict";
 /* ================= [M1] 仿真内核 · 分产品账本 ledger =================
  * 为什么分开记：换产后新产品价格不得追溯重算旧产量，故每个产品独立累计
  * finished/revenue/varCost/水电蒸汽三项用量（waterM3/powerKwh/steamKg）/fixedCost/coCost，
@@ -4777,6 +4790,7 @@ function ledgerProfit(L){ return L.revenue - ledgerCost(L); }
 function totalProfit(){ return PRODUCTS.reduce(function(a,p){ return a + ledgerProfit(ledger[p.id]); }, 0); }
 function totalRevenue50(){ return PRODUCTS.reduce(function(a,p){ return a + (ledger[p.id].revenue || 0); }, 0); }   /* R50：全台账营收合计（月度营收目标的分子源，与分产品记账同源） */
 
+"use strict";
 /* ================= [M1] 仿真内核 · 全局状态 S（单一事实源） =================
  * S 只由内核 step() 与 UI 意图（开停/参数/换产）修改；渲染层只读。
  * changeover 非空即处于换型状态机：{ to:目标产品, fromName, left:剩余分钟, total }。 */
@@ -4795,6 +4809,7 @@ var S = {
   orderDueMin:0, pendingDueMin:null
 };
 var history = [], sampleAcc = 0, sampleCount = 0;
+"use strict";
 /* ================= [M1] R10 · 质检抽检 QC + 订单队列 ORDERQ =================
  * QC：实验室每 CONFIG.r10.qcIntervalMinutes 仿真分钟抽检一次当前在制批次。
  * 有效良品率 effQuality() = 产品标称 quality − 整改期扣减（下限 0.90）；
@@ -4843,6 +4858,7 @@ function stepQC(dtMin){
 }
 var ORDERQ = [];
 var ORDERS_DONE = 0;
+"use strict";
 /* ================= [M1] R12 · 交期罚金 / ECO 节能 / 备件与故障统计 =================
  * 交期：dueOffsetMin(量, 在前量, 产品) = max(下限, ceil((在前量+量) ÷ 名义瓶颈产能 × 富余系数))。
  * 名义瓶颈产能取当前设定下 min(供应, 调配, 杀菌, 灌装合计)，与 bottleneck() 的实测口径
@@ -4929,6 +4945,7 @@ window.__r12 = function(){
     orderDueMin: S.orderDueMin, totalFine: totalFine(), totalSpareCost: totalSpareCost()
   };
 };
+"use strict";
 /* ================= [M1] R13 · 班次与夜班（SHIFT） =================
  * 班次是 S.simMin 的纯派生：dayStartMinute 起白班、dayMinutes 后夜班、nightMinutes 后回白班，
  * 两班各 720 分钟（12 小时）。派生意味着交接不触发任何状态重置——在制批次 BP、换型、
@@ -5048,6 +5065,7 @@ window.__r13Probe = {
   setSimMin: function(m){ S.simMin = m; return shiftInfoAt(S.simMin); },
   snapshot: function(){ return window.__r13(); }
 };
+"use strict";
 /* ================= [M1] R10 细化 · 生产日报分段（DAYREP）+ 换型/波次计数 =================
  * 日报按「当前生产日」分段：DAYREP.base 是本段起点对全厂累计量的快照（懒初始化，
  * 首次渲染或「新的一天」/重置后取当时累计值），当日量 = 当前累计 − base，全程与台账
@@ -5172,6 +5190,7 @@ function renderDayHistory(){
   }).join("");
 }
 window.__dayrep = function(){ return { delta: dayrepDelta(), history: DAYREP.history.slice(), coStats: { immediate: CO_STATS.immediate, drained: CO_STATS.drained }, waves: WAVES }; };
+"use strict";
 /* ================= [M1] R11 · 换型 SMED 计时（SMED） =================
  * 三段耗时全部由既有状态机实测，不新编时长来源：
  *  - 排空期 = reserveChangeover 的 S.simMin → 排空触发 startChangeover(drained) 的仿真分钟
@@ -5268,6 +5287,7 @@ function renderOrderQueue(){
 }
 window.__orderQueue = function(){ return ORDERQ.slice(); };
 window.__qcState = function(){ return { samples:QC.samples, fails:QC.fails, marginals:QC.marginals, penalty:QC.penalty, penaltyLeft:QC.penaltyLeft, effQuality:effQuality() }; };
+"use strict";
 /* ================= [M1] R15 · 批次追溯谱系 TRACE =================
  * 一批一卡：记录在真实事件点由状态机亲手写下，不事后编造——
  *  开批：traceEnsure（首次被任一事件引用时建卡：配方快照 + 原料批号 = 开批时罐区
@@ -5356,6 +5376,7 @@ function traceReset(){
   var tr = $("traceResult"); if(tr) tr.innerHTML = '<div class="qempty">尚无批次谱系 · 开工并完成一轮调配出料后，这里会出现可查的批次。</div>';
 }
 
+"use strict";
 /* ================= [M1] R33 · 批次召回演练（RECALL） =================
  * 谱系系统的实战应用：发起召回时按 TRACE 谱系 + SLOTS 实存两源定位该批次全部托盘——
  * 在库托（货位 taken 且 batchKey 命中）当刻置 slot.quar = 批次键：货架渲染变红牌、
@@ -5517,6 +5538,7 @@ function touHint33(){
   var dP = tier.price - valleyPrice;
   return "⚠ 当前峰段 ¥" + tier.price.toFixed(3) + "/kWh：下一次 CIP（" + U.cipEvent.powerKwh + " kWh · 台账事件口径）若可延后到谷段执行，约省 ¥" + (U.cipEvent.powerKwh * dP).toFixed(2) + "；换产清洗 / 灭菌预热（" + U.changeoverEvent.powerKwh + " kWh）同理约省 ¥" + (U.changeoverEvent.powerKwh * dP).toFixed(2) + "（事件电量 × 峰谷价差，只提示、不自动排程）。碳排按电量算，与电价无关。";
 }
+"use strict";
 /* ================= [M1] R34 · 原料批次账 RAWLOTS + 原料召回 RAWREC + 谱系完整性自检 =================
  * 【原料批次账】罐区原料自 R34 起按批建账：期初罐存 = 批 #0，此后每车罐车卸料
  * 完成点（stepR2 与 MARKET.buysLog 同点）另立一批（批号 = 到场车次 RAW.arrivals），
@@ -5790,6 +5812,7 @@ $("rawRecallReleaseBtn34").addEventListener("click", function(){
   if(!r.ok) log("解除原料召回未执行：" + r.err, "bad");
 });
 $("rawRecallSel34").addEventListener("change", function(){ RAWREC34.selLot = Number(this.value); __rawRecallSig34 = ""; renderRawRecall34(); });
+"use strict";
 /* ================= [M1] R34 · 谱系完整性审计与常驻自检（TRACEAUDIT） =================
  * A 项收口：R33 探针实证「出库快照漏 batchKey」这类静默空转能潜伏 18 轮——本自检
  * 与 navGate 同级常驻：traceAudit34() 逐字段给出来源事件点 / 静默空转风险 / 实测
@@ -5889,6 +5912,7 @@ $("traceAuditBtn34").addEventListener("click", function(){
 });
 
 window.__trace = function(){ return TRACE; };
+"use strict";
 /* ================= [M1] R15 · 预测性维护 PM（健康度劣化模型） =================
  * 关键设备 = 3 工位 + 3 灌装线，各带 health（0~100）：stepPM 在 step 内推进——
  * 运行且有负荷时按 CONFIG.r15.decayPerMin × (0.35 + 负荷率) 衰减；跌破 warnThreshold
@@ -5960,6 +5984,7 @@ function pmLowest(){
 }
 function pmReset(){ HEALTH = []; PM.warnings = 0; PM.maintenances = 0; PM.maintCost = 0; PM.degFaults = 0; }
 window.__pm = function(){ return { pm: PM, health: healthEntries().map(function(e){ return { name: e.name, health: Math.round(e.health * 10) / 10, warned: e.warned, maintLeft: e.obj.maintLeft || 0, faultLeft: e.obj.faultLeft || 0 }; }) }; };
+"use strict";
 /* ================= [M1] R15 · 验收探针口 __r15（与 __r12/__r13 同惯例） =================
  * traceCheck：谱系一致性抽查——随机取最多 3 个已归档批次，逐个比对谱系卡产量
  * （rec.bottles）与逐批台账（TRACE.yieldByKey，同在 traceAttribute 一个事件点写下）
@@ -6013,6 +6038,7 @@ window.__r15Probe = {
   }
 };
 
+"use strict";
 /* ================= [M1] 调配批次状态机 BP（视觉工艺时钟，与产量队列解耦） =================
  * BP 只推进「一批调配的阶段」：idx 指向 activeStages(product) 的当前阶段，left 为该阶段剩余仿真分钟。
  * 渲染层（管路流动/阀门/泵/液位/主罐液色）与调配批次卡全部只读 BP + curBlendStage()，禁止各自计时。
@@ -6074,6 +6100,7 @@ function totalWip(){
 }
 function activeLines(){ return lines.filter(function(l){ return l.on; }); }
 
+"use strict";
 /* ================= log ================= */
 function log(msg, cls){
   var li = document.createElement("li");
@@ -6089,6 +6116,7 @@ function log(msg, cls){
   if(typeof ev56OnLog === "function"){ try { ev56OnLog(msg, cls || ""); } catch(e56log){} }   /* R56：关键事件在日志落账同点记入事件流（回放时间轴同源） */
 }
 
+"use strict";
 /* ================= product switching & changeover ================= */
 var pendingProduct = null;
 function applyProduct(p){
@@ -6168,6 +6196,7 @@ function cancelReservation(src){
 }
 window.__getReservation = function(){ return S.reservation; };
 window.__cancelReservation = function(){ cancelReservation(); };
+"use strict";
 /* ================= R10 绑定：订单入队 / 队列撤销 / 日报下载 / 新手速览 ================= */
 $("enqueueBtn").addEventListener("click", function(){ enqueueCurrentOrder(); });
 $("orderQueueList").addEventListener("click", function(e){
@@ -6307,6 +6336,7 @@ function completeChangeover(){
   log("换型完成！已切换到「"+np.name+"」，新订单开始计数（目标 "+fmt(S.orderTarget)+" 瓶），该产品单独记账。换产清洗消耗水 "+he.waterM3+" m³ · 蒸汽 "+he.steamKg+" kg · 电 "+he.powerKwh+" kWh 已计入其账本。"+(wasDrained?"（本次为排空换型：结算小结见数据抽屉订单区，在制报废按排空后余量如实列出。）":""),"good");
   renderAll();
 }
+"use strict";
 /* ================= R36 · 调度台「双线分工」卡 =================
  * 每条线一行：本线产品按钮组（点即本线单独换型）+ 状态输出（产品 / 无菌分区余量 / 状态）。
  * 随 renderKpis 节奏刷新（签名 = pid/coTo/分区百瓶桶/状态键，未变零开销早退）。 */
@@ -6513,6 +6543,7 @@ function pushSample(produced, dtMin){
     chartDirty = true;
   }
 }
+"use strict";
 /* ================= [M1] R20 · 仓库扩容投资（EXP）+ 库龄/滞销预警（AGE） =================
  * EXP：货架容量从固定 99 位变可投资变量。状态机只有三态：未扩 / 施工中
  * （EXP.building = { rack, leftMin }，工期在 step 内按仿真分钟倒计时——时间
@@ -6632,6 +6663,7 @@ function resetWarehouseExpansion(){
   for(var i = NAV_OBSTACLES_AGV.length - 1; i >= 0; i--){ if(NAV_OBSTACLES_AGV[i][0] > 120) NAV_OBSTACLES_AGV.splice(i, 1); }   /* 撤下扩容排的净距矩形（基础排最东 117.3） */
   EXP.done = 0; EXP.building = null; EXP.spent = 0; EXP.builds = 0; AGE.turnHighSince = null;
 }
+"use strict";
 /* ================= [M1] R21 · 促销出货（PROMO，与 R20 滞销预警闭环） =================
  * PROMO.active = { pid, endsAtMin } 或 null。开启只经确认弹窗（openPromoConfirm →
  * startPromo，折扣/时长/选品在弹窗明示，默认选临期+滞销托最多的产品）。生效三点
@@ -6708,6 +6740,7 @@ $("promoConfirm").addEventListener("click", function(){ startPromo(); });
 $("promoModal").addEventListener("click", function(e){ if(e.target === this) this.classList.remove("show"); });
 $("promoChips").addEventListener("click", function(e){ var b = e.target && e.target.closest ? e.target.closest("[data-promo-pid]") : null; if(!b) return; PROMO.selPid = b.getAttribute("data-promo-pid"); renderPromoChips(); });
 
+"use strict";
 /* ================= [M1] R22 · 压力测试场景包（STRESS） =================
  * 四场景统一走 STRESS.active 生命周期：触发（startStress，只经确认弹窗或探针同口）
  * → 效果期（各场景的真实机制挂钩：罐车状态机冻结 / step 停电分支 / 到达调制 /
@@ -6852,6 +6885,7 @@ document.querySelectorAll("[data-staff-day],[data-staff-night]").forEach(functio
   });
 });
 
+"use strict";
 /* ================= [M1] R23 · 告警中心 / 班次目标 / 停机归因 =================
  * 告警中心 alerts23()：以大屏预警 bigAlerts() 为底（故障/原料/健康度/质检整改/
  * 备件耗尽/交期六路，不另算第二套判定），补六路：库龄临期/滞销（ageSummary）、
@@ -6942,6 +6976,7 @@ function downReset23(){
   DOWN23.fault = 0; DOWN23.cip = 0; DOWN23.changeover = 0; DOWN23.maint = 0; DOWN23.outage = 0; DOWN23.starved = 0; DOWN23.runMin = 0;
   ALERTSEEN23 = {}; TGT23.instStart = null; TGT23.fin0 = 0;
 }
+"use strict";
 /* ================= R52 · 双线 OEE 子账（按线分列，与 DOWN23 全厂归因分工） =================
  * DOWN23 答「全厂时间去向」，OEE52 答「每条线效率如何」。计数全部挂既有状态/
  * 事件点，不新造第二套判定：plan/fault/maint/co/outage/theo 由 oeeTick52 在
@@ -7045,6 +7080,7 @@ function renderR23(){
   renderSave25();   /* R25：存档状态行随抽屉节奏刷新 */
 }
 
+"use strict";
 /* ================= [M1] R24 · 告警处置闭环（ALERTC） =================
  * 在 R23 告警中心之上补处置闭环，判定零改动：来源仍是 alerts23() 的既有信号
  * （bigAlerts 六路 + 库龄/备件/满意度/暂存/货架/压力测试/施工/码垛瓶颈/改造/积压）。
@@ -7118,6 +7154,7 @@ function alertDayText24(){
 function alertDayReset24(){ ALERTC.day = { trig: 0, ack: 0, maxUnackMin: 0, badTrig: 0 }; }
 function alertCenterReset24(){ ALERTC.items = {}; ALERTC.active = {}; ALERTC.history = []; alertDayReset24(); }
 
+"use strict";
 /* ================= [M1] R37 · 灭菌排队可视化 + 第二灭菌链（STER37 / STER2） =================
  * 段模型（STER37.segs）：灭菌队列池 stations[2].queue 之上的批次分段账——一段 = 一批
  * 调配料出料后进入灭菌队列的份额。入队归属：blendMove 流入记到「当前开放段」（归属
@@ -7513,6 +7550,7 @@ window.__r37Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R38 · 排产建议（SCHED38，只建议不动手） =================
  * 数据全读既有源，不新造第二套账：订单 = 当前单（S.orderTarget/orderDone/
  * orderDueMin，产品 = 上游当前 product）+ ORDERQ 队列（pid/target/dueMin），
@@ -7744,6 +7782,7 @@ window.__r38Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R24 · 码垛机高速化改造（PALUP） =================
  * 与扩容系列同模式：只许一次——确认弹窗（openPalUpConfirm）→ 确认扣款
  * （startPalUpBuild：费用进当前产品台账 fixedCost + 会话固定成本，PALUP.spent
@@ -7848,6 +7887,7 @@ $("palUpConfirm").addEventListener("click", function(){ startPalUpBuild(); });
 $("palUpCancel").addEventListener("click", function(){ $("palUpModal").classList.remove("show"); });
 $("palUpModal").addEventListener("click", function(e){ if(e.target === this) this.classList.remove("show"); });
 
+"use strict";
 /* ================= [M1] R23 · 第 4 条灌装线扩容（EXP4） =================
  * 只许建一次。开工（startLine4Build，经确认弹窗）：扣款进当前产品台账 → 先重排
  * 让位（line4Respace：LINE_Z 由 [-40,0,40] 改为 spacingAfter=27 的四线位
@@ -7953,6 +7993,7 @@ function renderLine4(){
   /* R46 清剿：return 之后的旧三态渲染分支（三线/四线/施工中口径）为不可达死代码，整段删除——双线现状口径即上方三行，此后本函数无隐藏分支。 */
 }
 
+"use strict";
 /* ================= [M1] R23 · 多日经营趋势（TREND） =================
  * 数据唯一来源 = DAYREP.history 归档条目的 data 字段（archiveDay 在归档一刻以
  * 当日做差 d 与当日满意度采样均值定版，与摘要行同源同刻）。旧格式归档（无 data，
@@ -8037,6 +8078,7 @@ document.querySelectorAll(".trend-btn").forEach(function(b){
   b.addEventListener("click", function(){ TREND.metric = b.dataset.trend; renderTrend(); });
 });
 
+"use strict";
 /* ================= [M1] 仿真内核 · 主推进 step(dtMin) =================
  * 数据流（拉式生产，下游拉动上游）：装箱出瓶 → 封盖队列 capQ → 灌装队列 queue
  * → 杀菌队列（向在线且无故障的产线均分）→ 调配队列 → 原料供应（无限源、按速度注入）。
@@ -8242,6 +8284,7 @@ function step(dtMin){
   gate92Tick(dtMin);   /* R92：实流落账 + 零产出哨兵判定（呈现/告警层，不动本步任何流量结算） */
 }
 
+"use strict";
 /* ================= [M1] 仿真内核 · 派生指标（只读，供 UI 与渲染） =================
  * 瓶颈评分 = 利用率主导 + 队列积压加权 + 故障一票置顶；改权重只改 bottleneck() 一处。 */
 function stageList(){
@@ -8310,6 +8353,7 @@ function lineStatus(l){
   if(l.queue<=1 && (l.lastMove||0)<(l.lastCap||1)*CONFIG.starvedRatio) return { key:STATUS.STARVED, txt: asepticOf36(l.pid)<=1 ? "等料 · 「"+lineProd36(l).name+"」无菌分区已空（把上游切到该产品补料，或把本线切到有库存的产品）" : "饥饿 · 等待本产品杀菌供料" };   /* R36：等料只看本线产品的分区 */
   return { key:STATUS.RUNNING, txt:"运行中" };
 }
+"use strict";
 /* ================= R92 · 零产出哨兵 + 闸门读数（呈现/告警层 · 不动生产内核） =================
  * GATE92/FLOW92 均为会话内呈现状态：不进 FSIM_SAVE 存档信封（r92assert.saveOk
  * 把关）、重置时 gate92Reset92 全清。哨兵只提示——不自动改任何状态、不自动开线。 */
@@ -8401,6 +8445,7 @@ function gate92Reset92(){
 /* 状态 → 灯色/文字色（键 = STATUS 枚举值，全站唯一配色表） */
 var STATUS_COLORS = {}; STATUS_COLORS[STATUS.RUNNING]="#2fbf8f"; STATUS_COLORS[STATUS.FAULT]="#f87171"; STATUS_COLORS[STATUS.STARVED]="#f5a623"; STATUS_COLORS[STATUS.BLOCKED]="#f5a623"; STATUS_COLORS[STATUS.CHANGEOVER]="#60a5fa"; STATUS_COLORS[STATUS.IDLE]="#8b9a92"; STATUS_COLORS[STATUS.OFF]="#5f7268";
 
+"use strict";
 /* ================= drawer / KPI render ================= */
 function renderKpis(){
   gate92Banner();   /* R92：哨兵横幅随 KPI 节奏同步显隐（触发/解除在 gate92Tick 边沿落账） */
@@ -8840,6 +8885,7 @@ function drawChart(){
 }
 function renderAll(){ renderKpis(); renderInfo(); }
 
+"use strict";
 /* ================================================================
    [M2/M3] 场景层 + 设备层 — 纯程序化建模（无外部资产）
    D = 渲染侧动态对象注册表（液面/转盘/叉车/灯材质…），由 builder 填充、由
@@ -9162,6 +9208,7 @@ function exitSign(parent, x, y, z, ry){
   return grp;
 }
 
+"use strict";
 /* ================= R42 · 真实感对表（一）buildRealism42 =================
  * 落地调研报告四项：A 卫生三区（地面着色在 buildShell 贴图、本函数补吊牌/压差牌/洁净间/参观走廊）/
  * B 地面划线系统（薄片合并几何、独立开关）/ C 管道介质标识（整管着色在 buildUtilities、本函数补
@@ -9437,6 +9484,7 @@ window.__r42Check = function(){
 };
 (function(){ var b = document.getElementById("markingsToggle42"); if(b) b.addEventListener("click", function(){ window.__setMarkings42(!(MARK42.mesh && MARK42.mesh.visible)); }); })();
 
+"use strict";
 /* ================= R43 · 真实感对表（二）buildRealism43 =================
  * 落地调研报告三项：A 人员净化动线（一更→二更→洗手消毒→风淋室小房间序列，置于南侧人行道与
  * 2 号线洁净间气锁门之间，动线单向：南入北出）/ B 工人分区 PPE（makeWorker 的 ppe 参数，本函数
@@ -9792,6 +9840,7 @@ window.__r43Check = function(){
   out.r43assert.ok = out.r43assert.configOk && out.r43assert.suiteOk && out.r43assert.ppeOk && out.r43assert.cipOk && out.r43assert.utilOk && out.r43assert.tagsOk && out.r43assert.legendEl && out.r43assert.whOk;
   return out;
 };
+"use strict";
 /* ================= R44 · 真实感对表（三）：光照材质分区 / 2D↔3D 联动 / 统一图例 / 面积自检 =================
  * A 灯面：buildRealism44 只加自发光面（MeshBasicMaterial），实时光源数与 R43 基线一致（__r44().light.baseLights 自证）；
  *   洁净区冷白平板灯阵 + 仓库/包装暖黄高棚灯 + 洁净区冷色氛围罩（极低透明、只调色温感）。
@@ -10108,6 +10157,7 @@ window.__r44Check = function(){
 
 
 
+"use strict";
 /* ================= R45 · 细节互动与探针治理：可开合件 / navGate 确定性 / 牌面图集合并 =================
  * A 可开合件：洁净间气锁门由 R42 静态滑开门扇升级为铰链对开门扇（默认开启位，巡检通行
  *   口径与 R42 一致）；风淋双门（R43 门扇改挂可动组）由互锁演示驱动——相位严格串行，
@@ -10635,6 +10685,7 @@ window.__r45Probe = {
   }
 };
 
+"use strict";
 /* ================= R46 · 功能间补完（QA 实验室 / CO₂ 气瓶间 / 月台辅助件） =================
  * B 实验室：既有 buildQcLab 已有实验台/显微镜/留样柜/冷藏柜本体——本轮按真实饮料厂
  * QA 实验室标配补完其缺项：微生物室独立隔间（玻璃隔断 annex，挨实验室东侧落位）、
@@ -10868,6 +10919,7 @@ window.__r46Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R47 · 厂区外围与能源（屋面光伏 / 厂门综合体 / 消防点） =================
  * A 光伏：屋面深蓝板阵（实例化合并绘制）+ 支架腿 + 汇流箱；发电量走 pvTick47 估算
  * 子账（仿真分钟积分，口径见 CONFIG.r47），ESG 三行对账在 esgFromDelta。
@@ -11144,6 +11196,7 @@ window.__r47Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R48 · 数字孪生：情景推演（what-if） + 昼夜节律 =================
  * 【A 情景推演】wi48Run(params) 纯读数推演：只读当前状态快照（当前单剩余 + ORDERQ
  * 队列 / 灭菌段账队列量 / 原料罐存与在途罐车 / MARKET 现价），用模拟自身公式按
@@ -11489,6 +11542,7 @@ window.__r48Check = function(){
 };
 try { wi48BaseLine(); } catch(e48){}
 
+"use strict";
 /* ================= [M1] R49 · 班次交接记录（HAND49） + 审计包清单刷新 =================
  * 【交接记录】HAND49.records：step 的班次跨界判定点（与 SHIFT.changes 同点）在交接
  * 当时调 handoverMake49(fromKey, toInfo) 生成一条结构化记录——内容全部由
@@ -11703,6 +11757,7 @@ window.__r49Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R50 · 水平衡台账 + 月度经营目标 + 出库链速标准窗 =================
 * waterBalanceFrom50(d) 是纯函数：入参 d = {water 总进水, steam 蒸汽量,
 * waste 废水（既有口径）, cip CIP 实入账水量, coldMin 制冷运行分钟, elMin 仿真时长}，
@@ -11918,6 +11973,7 @@ return out;
 };
 /* R59：求值期急切首渲已撤——水平衡/月度两节由 renderKpis 懒构建门在激活后同节奏首建（数据侧 waterBalance50/month50Agg 为读时纯派生，无求值期基线可丢） */
 
+"use strict";
 /* ================= R51 · 探针治理（recallRun 拆旗）+ 源码瘦身审计 =================
  * A 拆旗：见 __r33Probe.recallRun 尾段（定案号 CONFIG.r51.recallVerdict = R51-A）——
  * 实质旗 substantiveOk 为收口判据（ok 同值），采样旗 sampleOk（stillMarkedOk）单列。
@@ -11982,6 +12038,7 @@ window.__r51Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R52 · 双线 OEE 看板 + ecoCarbonRun 定案（R52-B） =================
  * __r52()：按线 OEE 两档（当日 / 近 7 日）全量读数 + eco 定案摘要。
  * __r52Probe.oeeRun()：① 独立重算——探针在每步 step() 调用前采样本线状态
@@ -12116,6 +12173,7 @@ window.__r52Check = function(){
 };
 /* R59：求值期急切首渲已撤——OEE 节由 renderKpis 懒构建门在激活后同节奏首建（OEE52 子账在 step 结算同点累计，不依赖首渲） */
 
+"use strict";
 /* ================= [M1] R53 · 经营分析深化（SHIFT53 班次绩效 + SLOT53 库位周转） =================
  * 【A 项 · 班次绩效】以 R49 班次边界（白班 08:00 / 夜班 20:00，shiftInfoAt 同源）切分
  * 既有台账：SHIFT53.snaps 存累计量快照链（首快照 = 建账时刻，之后每交接 +1），
@@ -12344,6 +12402,7 @@ window.__r53Check = function(){
 };
 try { shift53Ensure(); } catch(e53){}   /* R59：数据基线 ensure 保持急切（台账口径）；两节首渲改由懒构建门在激活后同节奏完成 */
 
+"use strict";
 /* ================= R54 · 预测维护计划（TPM） + 原料覆盖天数预测 =================
  * 【A 项 · 保养计划】数据全部挂 R15 既有 HEALTH 条目：runMin 在 stepPM 与健康衰减
  * 同点累计（有负荷运行才计）、lastMaintMin 在 pmOnMaintDone 完成事件点写、
@@ -12610,6 +12669,7 @@ window.__r54Check = function(){
 };
 try { cover54Ensure(); } catch(e54){}   /* R59：数据基线 ensure 保持急切（滚动消耗采样口径）；两节首渲改由懒构建门在激活后同节奏完成 */
 
+"use strict";
 /* ================= R55 · 需求预测（S&OP · 带回测） + 单瓶成本构成 =================
  * 【A 项 · 需求预测】到达台账 FC55.days 在 satTickArrivals 与 SAT.arrivals.push
  * 同点按 simMin 日界落账（逐日逐产品 单数/瓶数）——预测与回测的「实际」只认
@@ -12837,6 +12897,7 @@ function renderUc55(){
   lines = lines.concat(block("近 7 日（覆盖 " + w.days + " 天）", w));
   el.textContent = lines.join("\n");
 }
+"use strict";
 /* ================= R70 · 预测精度台账（留存 → 对账 → 滚动精度） =================
  * FCA70.snaps[dayIdx] = 该生产日开工时点的留存预测（冻结、永不改写）：
  * fca70Capture70 走 fc55ForecastDay(dayIdx, { sat: fc55SatAt(原点), corr:
@@ -12945,6 +13006,7 @@ function renderFca70(){
 }
 try { var __fca70Day0 = Math.floor(S.simMin / 1440); if(FCA70.lastDay == null) FCA70.lastDay = __fca70Day0; fca70Capture70(__fca70Day0); } catch(e70){}   /* R70：求值期 ensure——页面打开即为当前生产日留存预测（数据先行、与 R59 数据急切纪律同口径；渲染仍走懒构建门内的 renderFc55 节奏） */
 
+"use strict";
 /* ================= R71 · 预测校准建议（顾问式 · 只建议不自动改预测） =================
  * 承 R70 精度台账：台账测出系统性偏差后，本节把偏差变成一条可执行建议，
  * 闭合预测 PDCA（测 → 校 → 再测）。铁律：只展示建议，绝不自动改动 R55
@@ -13082,6 +13144,7 @@ window.__r55Check = function(){
 };
 try { uc55Ensure(); } catch(e55){}   /* R59：数据基线 ensure 保持急切（单瓶成本分段基线口径）；两节首渲改由懒构建门在激活后同节奏完成 */
 
+"use strict";
 /* ================= R56 · 分级报警管理（ISA-18.2 风格） + 事件时间轴回放 =================
  * 【A 项 · 报警管理 ALM56】almTick56 在 step 内与 alertCenterTick24 同点推进：
  * 来源 almSources56() = alerts23() 既有信号（设备故障 / 健康预警 / 原料低水位 /
@@ -13557,6 +13620,7 @@ window.__r56SaveCheck = function(){
            almActive: Object.keys(ALM56.active).length, evLen: EV56.stream.length };
 };
 
+"use strict";
 /* ================= R57 · 今日驾驶舱（聚合不造数） + 导览/任务链补新 =================
  * 【A 项 · 今日驾驶舱】cockpit57() 只搬运既有源读数、聚合层零重算：当日产量/
  * 完成单/迟交单/罚金/当日利润 = dayrepDelta()（与生产日报节同源同式）；双线
@@ -13724,6 +13788,7 @@ window.__r57Check = function(){
 };
 /* R59：求值期急切首渲已撤——驾驶舱由 renderKpis 懒构建门在激活后同节奏首建（cockpit57 为读时纯派生搬运，无求值期状态） */
 
+"use strict";
 /* ================= R58 · 审计包二刷 + 大屏补卡 + 组跑纪律固化 =================
  * 【A 项 · 审计包二刷】buildAuditPack35 按现行台账集合再刷新（清单口径版本
  * v3 / round R58）：新增 shifts53.json（R53 班次汇算行 + 关键合计）、
@@ -13869,6 +13934,7 @@ window.__r58Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R59 · 冷启动性能治理（续档 + 读数口/探针/回归包） =================
  * 【B 项 · 欢迎层续档】检测口径 resumeEnv59：SAVE25.lastEnv（本会话导出/导入成功时
  * 留存的信封）须通过既有 saveValidate（FSIM_SAVE magic/版本/校验和/结构全口径）
@@ -13995,6 +14061,7 @@ window.__r59Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R60 · KPI 趋势可视化 =================
  * 五条序列全部取既有日粒度台账、按已落账生产日成线（只画已归档日，不含
  * 未归档的当日）：日产量/日迟交罚金 = DAYREP.history 归档 data（与 R23
@@ -14208,6 +14275,7 @@ window.__r60Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R61 · 一键经营周报（汇编不造数） =================
  * 复盘区 KPI 趋势后新增「经营周报」节：weekly61Build 只搬运既有各节同一
  * 函数的读数，汇编成近 7 日周报——产量/罚金/利润/现金净流量/净碳排 =
@@ -14468,6 +14536,7 @@ window.__r61Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R72 · 月度经营评审（自然月汇编 · 只搬运不造数） =================
  * 复盘区经营周报后新增「月度评审」节：R61 周报的月度姊妹篇。月界定义见
  * CONFIG.r72 注释（每 30 个生产日一个自然月、与 R50 月天数同值同界）。
@@ -14831,6 +14900,7 @@ window.__r72Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R62 · 场景分级构建（读数 / 探针 / 回归包） =================
  * 核心级在 buildScene 同步建成（PERF59.sceneMs 即核心级构建耗时）；装饰级
  * 8 项（CONFIG.r62.decorGroups）首帧后 idle 分批补建，每组补建后走同口径
@@ -14939,6 +15009,7 @@ window.__r62Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R63 · 订单结构分析（到达/结算双台账只读汇算） =================
  * 复盘区经营周报后新增「订单结构」节：四项全部取既有订单台账——① 单量
  * 分布 / ② 产品占比 / ④ 均单与中位取到达台账 SAT.arrivals（客户单到达事
@@ -15169,6 +15240,7 @@ window.__r63Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R64 · 换型成本矩阵（CO64 事件流只读汇算） + 挑战第三季（CHAL64） =================
  * 【A 项 · 换型分析】CO64.events 在既有换型事件点同点落账（全厂 startChangeover
  * 与 CO_STATS 计数同点 / 按线 startLineCo36 与本线清线报废同点，R63 订单结算
@@ -15613,6 +15685,7 @@ window.__r64Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R65 · 成品库龄分析（AGE65 只读汇算） =================
  * 数据全取既有状态、不新建第二套账：在库托盘 = SLOTS 逐槽现态（taken /
  * productId / inAtMin，与 R9 逐货位模型、R20 库龄、R53 库位周转同源），每托
@@ -15844,6 +15917,7 @@ window.__r65Check = function(){
 };
 
 
+"use strict";
 /* ================= R66 · 瓶颈雷达（BN66 忙时账 + 约束判定） =================
  * 忙时账 BN66 与 OEE52 子账同点累计：bn66Tick66 在 step 顶部与 oeeTick52 同点
  * 按步增记——每步先增窗口时长 dayElapsed，再按各环节状态机的忙碌判定增记忙时：
@@ -16072,6 +16146,7 @@ window.__r66Check = function(){
 };
 
 
+"use strict";
 /* ================= R67 · 物流设备利用率（LU67 忙时账 + 空驶 + 任务量） =================
  * 沿 R66 忙时账范式：忙时全部在既有事件/步进点同点落账，读数时绝不瞬时采样。
  * 车辆侧（AGV/叉车）：updateScene 车辆段每步以 lu67Capture67 快照步前位置，
@@ -16352,6 +16427,7 @@ window.__r67Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R68 · 订单履约漏斗（FN68 台账 + FIFO 分摊出库 + 滞留/迟交归因） =================
  * 台账 FN68 在既有订单事件点同点落账（沿 R63 结算台账 / R64 事件流先例）：
  * 到达 = satTickArrivals 自动单与 enqueueCurrentOrder 手动单的入队点（fn68OnArrival68，
@@ -16646,6 +16722,7 @@ window.__r68Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R79 · 订单满足率（OTIF / Fill-Rate · 只读汇算 FN68 + FIFO 分摊） =================
  * 人口 = FN68 履约台账中交期 dueMin 落入窗口且已到期（dueMin ≤ 当前 simMin）、
  * 未撤销的订单。归属出库由 ot79Alloc79 按 R68 漏斗同一 FIFO 分摊规则派生
@@ -16866,6 +16943,7 @@ window.__r79Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R80 · 七日现金流展望（司库口径 · 只读推演既有台账） =================
  * 口径见 CONFIG.r80 头注与抽屉现金节小注：起点 = cashBalance29() 既有派生
  * 余额；逐日 7 个滚动 24 小时桶（桶 d = [now+(d−1)·1440, now+d·1440)）；
@@ -17124,6 +17202,7 @@ window.__r80Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R81 · 报警治理：同源重复抑制（ISA-18.2 治理口径） =================
  * 本体口径见 CONFIG.r81 头注：判定在 almTick56 触发同点（supp81State /
  * st81.last 按来源记末次通过时刻）；本段 = 只读汇算 supp81Agg（窗口与
@@ -17297,6 +17376,7 @@ window.__r81Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R86 · 报警搁置（ISA-18.2 shelving 口径 · 与 R81 抑制双杠杆） =================
  * 本体口径见 CONFIG.r86 头注：判定在 almTick56 触发同点、优先于 R81 抑
  * 制（搁置中 → 不通过、不抑制、不入 log77、不刷新 st81.last/raisedMin）；
@@ -17521,6 +17601,7 @@ window.__r86Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R82 · 交接班报告（本班汇编 · 交接班制度口径） =================
  * 复盘区月度评审后新增「交接班报告」节：ho82Build 以当前班次实例为窗
  * 口（ho82Window 沿 R13 shiftInfoAt 班次定义，与排班账 SHIFT53 快照链
@@ -17899,6 +17980,7 @@ window.__r82Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R83 · 审计包生成即校验（读数口 / 探针 / 断言链） =================
  * 本体在 buildAuditPack35（manifest v7）/ auditVerify83 /
  * auditPackFinalize83 / csvBundleVerify83 与两个导出流程内（R35/R77 段）。
@@ -17984,6 +18066,7 @@ window.__r83Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R84 · 数据体检（七项只读自检面板） =================
  * 本体口径见 CONFIG.r84 头注：hc84Build 逐项直调常驻检查函数取数——
  * ① __whCheck 守恒恒等式 + 瓶账；② 罚金 / 现金 / 召回三路同口径只读
@@ -18236,6 +18319,7 @@ window.__r84Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R73 · 罐组运营分析（TK73 罐级运营台账） =================
  * 数据全取既有事件点同点落账、不新建第二套账（口径见 CONFIG.r73 注释）：
  * 无菌罐注/排/注满事件在罐级唯一突变点 asepticAdd36 内由 tk73TankEvt73
@@ -18640,6 +18724,7 @@ window.__r73Check = function(){
 };
 tk73Reset73();   /* R73：台账建账（脚本求值期以开局罐态为种子；此后随 tanksReset36 同点重建） */
 
+"use strict";
 /* ================= [M1] R74 · 供应商绩效记分卡（SUP74） =================
  * 数据全取既有采购事件流 MARKET.buysLog（R35 起卸料完成计价点逐笔落账：
  * supplier / planQty / qty / leadPromised / leadActual / spent / base·
@@ -18908,6 +18993,7 @@ window.__r74Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R75 · 挑战第四季（CHAL75，挂 R50–R74 新系统） =================
  * 四条全挂既有台账与既有结算点判定、不新建第二套计数（沿 R64 先例）：
  * ① 月度达标——chal75ScanMonths 只对已结束月份（R72 月界：每 30 个生产日
@@ -19258,6 +19344,7 @@ window.__r75Check = function(){
   out.r75assert.ok = out.r75assert.configOk && out.r75assert.panelOk && out.r75assert.defsOk && out.r75assert.judgeOk && out.r75assert.fcOk && out.r75assert.pureOk && out.r75assert.whOk;
   return out;
 };
+"use strict";
 /* ================= R85 · 挑战第五季（CHAL85，挂 R76–R84 新系统） =================
  * 四条全挂既有台账读数时判定、不新建第二套计数（沿 R64/R75 先例），窗口
  * 均为近 CONFIG.r85.winDays=7 个生产日（simMin 日界，与第四季罐组生产周
@@ -19609,6 +19696,7 @@ window.__r85Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R77 · 报警洪水分析 + CSV 导出包（读数口 / 探针 / 断言） =================
  * 洪水汇算本体在 R56 段后（flood77From / flood77Agg / renderFlood77，数据源
  * ALM56.log77 逐次触发日志、almTick56 触发同点增记）；CSV 捆绑在审计包段
@@ -19763,6 +19851,7 @@ window.__r77Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R78 · 情景剧本开局（状态 / 拼装 / 选局 / 探针 / 断言） =================
  * 本体口径见 CONFIG.r78 头注与交接文档 R78 节：三剧本全由既有参数与既
  * 有机制拼装、不引入新系统。SCEN78 = 剧本元状态 {id, name,
@@ -20017,6 +20106,7 @@ window.__r78Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R87 · 剧本扩容（读数口 / 探针 / 存档校验 / 断言） =================
  * 两新剧本（winter 极寒淡季 / battle 产线会战）的本体在 scen78Defs78 /
  * scen78Apply 的 R87 分支与 CONFIG.r87（沿 R78 规矩拼装，见 CONFIG.r87
@@ -20139,6 +20229,7 @@ window.__r87Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R88 · 单位产品强度（汇算 / 渲染 / 读数口 / 探针 / 断言） =================
  * 本体口径见 CONFIG.r88 头注：int88Agg 读数时对 DAYREP.history 归档日表
  * 纯派生——主窗 = 最近 days 个已归档日、对照窗 = 紧邻其前的同长窗口，
@@ -20342,6 +20433,7 @@ window.__r88Check = function(){
 };
 
 
+"use strict";
 /* ================= [M1] R89 · 经营复盘包（汇编 / 渲染 / 读数口 / 探针 / 断言） =================
  * 本体口径见 CONFIG.r89 头注：pack89Build 在生成时刻对六个既有节做现行
  * 读数快照汇编——月度评审 monthly72Build、KPI 趋势 trend60Series（临时
@@ -20615,6 +20707,7 @@ window.__r89Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R90 · 原料批次效期与 FEFO 清单（汇算 / 渲染 / 读数口 / 探针 / 断言） =================
  * 本体口径见 CONFIG.r90 头注：fefo90Agg 以 RAWLOTS34.lots 既有落账为人口
  * 纯只读汇算（不调 rawLotInit34 / rawLotResync34、不触发收敛改写）——逐批
@@ -20820,6 +20913,7 @@ window.__r90Check = function(){
 };
 
 
+"use strict";
 /* ================= [M1] R92 · 零产出哨兵（读数口 / 探针 / 断言） =================
  * 本体在 [M1] 派生指标段（gate92State / gate92Tick / gateBottleneck92）与
  * CONFIG.r92。本段只加读数口、专属探针与断言链，不新增任何状态：
@@ -20960,6 +21054,7 @@ window.__r92Check = function(){
 };
 
 
+"use strict";
 /* ================= [M1] R76 · 批次全生命周期档案 + 审计包四刷（读数口 / 探针 / 断言） =================
  * 档案本体在 [M5] R76 段（ba76Archive / renderBa76，落点 = 追溯区谱系卡后）；
  * 审计包四刷在 buildAuditPack35 / auditPackVerify35 的 R76 段。本段只加读
@@ -21156,6 +21251,7 @@ window.__r76Check = function(){
 };
 
 
+"use strict";
 /* ================= [M1] R69 · 推演扩杠杆（R48 what-if 续作） =================
  * 两根杠杆全部落在 R48 推演内（wi48Params / wi48Simulate / wi48Run / wi48Render
  * 的 R69 段），口径见 CONFIG.r69 注释：加班 = 到达窗后续产 + 工时账人力；
@@ -21464,6 +21560,7 @@ document.addEventListener("click", function(ev){
   }
 });
 
+"use strict";
 /* ---------------- [M2] 分区 builder · 厂房壳体 buildShell ---------------- */
 function buildShell(){
   var g = new THREE.Group(); scene.add(g);
@@ -21833,6 +21930,7 @@ function makeDynPlate(w){
   api.redraw("—", "—", "待机");
   return api;
 }
+"use strict";
 /* ---------------- [M2] 分区 builder · 杀菌无菌大区 buildAsepticZone（V6 扩容） ----------------
  * 为什么独立成区：杀菌是食品安全命门，真实工厂里 UHT + 无菌罐区占地很大——CONFIG.asepticCount 台大型无菌罐
  * （调配→杀菌后的半成品在此无菌暂存）+ 管式杀菌机组放大段，与既有 UHT 柜机/板换同属 sterilize 工位。
@@ -21957,6 +22055,7 @@ function buildAsepticZone(){
   big.position.set(-16, 8.4, 26.5); g.add(big);
 }
 
+"use strict";
 /* ---------------- [M3] 设备 builder · 单条灌装线 buildLine(i)（多线参数化复用同一函数） ---------------- */
 function buildLine(i){
   var z = LINE_Z[i];
@@ -22180,6 +22279,7 @@ function buildLine(i){
   D.lineDyn.push(dyn); D.stripeMats.push(dyn.stripeMat);
 }
 
+"use strict";
 /* ---------------- [M2] 分区 builder · 立体仓库 + 月台 + 叉车 buildWarehouseDock ---------------- */
 function makeForklift(){
   var g = new THREE.Group();
@@ -22535,6 +22635,7 @@ function buildWarehouseDock(){
   D.forklifts.push(fl1, fl2);
 }
 
+"use strict";
 /* ================================================================
    [M2] R14 · 自动码垛机工位 buildPalletizer（包装线末端 · 龙门整层码垛）
    位置在包装下线簇内（缠膜机东侧、暂存位西侧）：进料输送带自中线出瓶端北上 →
@@ -22763,6 +22864,7 @@ function updatePalletizerVisual(dt, t){
                  queueOverflow: Math.max(0, PAL.caseQueue - qDrawn), bankOverflow: Math.max(0, bankCases - bDrawn) };
 }
 
+"use strict";
 /* ================================================================
    [M2] V5 新分区 · 北侧公用工程带 buildUtilities
    布局（厂房北墙外 z≈-44..-66 的空地，自西向东）：水处理 → 空压站 →（CIP 见
@@ -22934,6 +23036,7 @@ function buildUtilities(){
   hitbox(g, 42, 10, 24, 82, 0, -54, { kind:"zone", id:"coldstore" });
 }
 
+"use strict";
 /* ================================================================
    [M2] V5 新分区 · CIP 清洗站 buildCipStation（独立成区）
    组成：酸罐 / 碱罐 / 热水罐（色带区分）+ 泵组 ×3 + 供/回清洗管路（向南进厂房、
@@ -23069,6 +23172,7 @@ function buildQcLab(){
   hitbox(g, 25, 5.5, 13.5, 36, 0, -52.5, { kind:"zone", id:"qc" });
 }
 
+"use strict";
 /* ================================================================
    [M2] V5 · 人员与物流动线 buildPeopleLogistics
    地面：北墙内人行通道（绿带）+ 2 处斑马线 + AGV 专用车道标线。
@@ -23485,6 +23589,7 @@ function updateCrew(dt, t){
   updateCrewMember(q, dt, t);
 }
 
+"use strict";
 /* ================================================================
    [M2] R8 车辆导航核心：moveVehicle 通用循线器 + 避让状态机 + 净距统计
    moveVehicle(v, dt, active, onArrive)：沿 v.wps 逐点行驶；到达带 act 的路点时回调
@@ -24149,6 +24254,7 @@ function updateDockForklifts(dt, activeShip){
   });
 }
 
+"use strict";
 /* ================================================================
    [M2] V5 · 安全标识体系 buildSafety（按区分布，坐标对图）
    危险区黄黑围栏：锅炉前 / CIP 罐前 / 冷库机组后 / UHT 蒸汽角；
@@ -24199,6 +24305,7 @@ function buildBackdrop(){
   var ttank = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 10, 12), mat); ttank.position.set(392, 17, -140); g.add(ttank); /* 东侧水塔 */
 }
 
+"use strict";
 /* ================= [M2] R5 · 静态几何合并（清 R4 遗留 ①） =================
  * 为什么只合这几组：R4 登记时 three r128 核心不含 BufferGeometryUtils，且全厂多数设备组是
  * 「静态机架 + 动态件」混合（转盘/液位/灯/车辆/人员每帧被 updateScene 驱动），整场无差别合并会把
@@ -24414,6 +24521,7 @@ function mergeEquipmentStatic(){
   st.after = st.before - removedTotal;
   return st;
 }
+"use strict";
 
 function buildScene(){
   scene = new THREE.Scene();
@@ -24562,6 +24670,7 @@ window.__setProductColor = function(hex, labelHex){
   D.stripeMats.forEach(function(m, mi){ var ll36 = (typeof lines !== "undefined" && lines[mi]) ? lines[mi] : null; var pp36 = ll36 ? lineProd36(ll36) : null; m.color.set(pp36 ? pp36.labelColor : lc); });   /* R36：每条线的饰条（标签带）用本线产品的标签色——双线双色一眼可分 */
   if(D.whTape && D.whTape.material) D.whTape.material.color.set(lc);
 };
+"use strict";
 /* ================================================================
    [M2] 渲染驱动 updateScene — 只读内核状态 → 动画参数（瓶流/转速/液面/灯色）
    约定：这里出现的速度系数都是「视觉系数」而非工艺参数，工艺参数在 CONFIG。
@@ -24975,6 +25084,7 @@ function updateTruck(dt){
   }
 }
 
+"use strict";
 /* ================================================================
    [M4] 相机层 — 轨道阻尼 / 预设机位 / 样条巡游 / 碰撞 / 遮挡淡出 / 顶棚模式
    数据流：输入或 flyTo/巡游只写 desiredPos/desiredTgt；updateCamera 每帧做
@@ -25392,6 +25502,7 @@ function initControls(){
   });
 }
 
+"use strict";
 /* ================================================================
    [M5] UI 层 · 点选拾取 + 设备信息卡（信息卡是 UI 对内核的唯一写入口之一：
    停用产线改 Line.on、抢修走 repairStation/repairLine 并计费到账本）
@@ -25900,6 +26011,7 @@ $("infoClose").addEventListener("click", function(){ S.selected = null; renderIn
 $("infoCard").addEventListener("pointerenter", function(){ infoHover = true; });
 $("infoCard").addEventListener("pointerleave", function(){ infoHover = false; });
 
+"use strict";
 /* ================================================================
    [M5] UI 层 · 控件绑定（调度台/控制条/场景预设/重置；控件只写 S 的「意图字段」，
    流量与账目一律由内核 step() 结算，控件里禁止直接改 queue/ledger）
@@ -26327,6 +26439,7 @@ document.querySelectorAll(".scen").forEach(function(b){
   b.addEventListener("click", function(){ if(!b.dataset.scen) return; scenarios[b.dataset.scen](); renderAll(); });   /* R22：压力测试钮同借 .scen 样式但走 data-stress，无 scen 者跳过防误触抛错 */
 });
 
+"use strict";
 /* ================================================================
    主循环 + 初始化：每帧 dt →（运行中）内核 step → updateScene → updateCamera → render；
    KPI/信息卡按帧分频刷新（每 8/24 帧）以控开销。初始化顺序：脚本只做定义与 UI 绑定 →
@@ -26425,6 +26538,7 @@ window.__perfSnapshot = function(){
            drawCalls: (renderer && renderer.info && renderer.info.render) ? renderer.info.render.calls : null,
            merge: window.__mergeStats || null, tourStopUs: window.__tourStopUs || null };
 };
+"use strict";
 /* ================= R16 · DrawCall 分区 profiling + 攻坚读数口 =================
  * drawProfile16 与 R15 同口径：calls 取 renderer.info.render.calls（含阴影通道，
  * 须在 render 后读，即 __perfSnapshot 同一帧口径）。分区按网格世界坐标归入功能区，
@@ -26667,6 +26781,7 @@ function cssSafeAreaCheck(){
   return { rows: rows, allOk: rows.every(function(r){ return r.ok; }) };
 }
 window.__cssSafeArea = cssSafeAreaCheck;
+"use strict";
 /* ================= R29 · 现金流与贷款（CASH）+ 季节性需求（SEASON29） =================
  * 【现金账 = 汇总层，余额派生】cashBalance29() = 期初现金 + totalProfit()（全台账
  * 利润：收入/变动成本/公用/固定（含人工与固定费率）/换型/罚金/备件/采购全在内，
@@ -26824,6 +26939,7 @@ function openLoanConfirm29(){
   return !blocked;
 }
 
+"use strict";
 /* ================= R16 · 读数口与回归探针包 =================
  * __r16()：本轮两项交付的单一读数口（DrawCall 分区 + 原料市场/采购）。
  * __r16Probe：定点推进工具（step/pump 同既有口径；setIdx 定点压价格指数；
@@ -26884,6 +27000,7 @@ window.__r16Check = function(){
     palletizer: window.__palletizer ? { specMatchesWh: window.__palletizer().spec.specMatchesWh, capacityRatio: window.__palletizer().capacityRatio } : null
   };
 };
+"use strict";
 /* ================= R17 · 大屏总览模式（BIG） =================
  * 入口 = 控制台 #bigBtn。enterBigScreen：停巡游（大屏环视与导览共用曲线但互斥）、
  * 清飞行目标与拖动惯性、body 加 .big-mode（CSS 隐藏全部面板，见样式节）——面板自身
@@ -26992,6 +27109,7 @@ window.__bigScreen = function(){ return { on: BIG.on, orbitT: Math.round(BIG.t *
                   profit: $("bbProfit").textContent, stock: $("bbStock").textContent, order: $("bbOrder").textContent,
                   oee58: ($("bbOee58") || {}).textContent, alm58: ($("bbAlm58") || {}).textContent, fc58: ($("bbFc58") || {}).textContent } : null }; };
 window.__setBigScreen = function(on){ if(on) enterBigScreen(); else exitBigScreen(); return window.__bigScreen(); };
+"use strict";
 /* ================= R17 · 读数口与回归探针包 =================
  * __r17()：本轮三项交付的单一读数口（DrawCall 分区实测 + 大屏状态 + 市场核对结论）。
  * __r17Probe.marketAuditRun：市场账目核对的实跑探针——固定日报分段基线后，保生产
@@ -27050,6 +27168,7 @@ window.__r17Check = function(){
     draw: drawProfile16()
   };
 };
+"use strict";
 /* ================= R18 · 确定性泵与场景尺寸分桶（探针工具） =================
  * __pumpSim(seconds)：按主循环 loop() 的同一换算（dtMin = dt × simMinutesPerRealSecond
  * × S.speed；step 只在 S.running 时推进）以固定切片同步泵 step + updateScene——车辆、
@@ -27167,6 +27286,7 @@ window.__r18Check = function(){
            comp: vehComp(), sat: window.__sat(), farCull: window.__farCull ? window.__farCull() : null,
            draw: drawProfile16() };
 };
+"use strict";
 /* ================= R19 · 读数口与探针包 =================
  * __r19()：本轮单一读数口（出库链参数 + 交接位 + 时间基准审计结论指针）。
  * __r19Probe.shipRun(simHours, speed)：连续生产长跑——按 __pumpSim 同口径推进
@@ -27222,6 +27342,7 @@ window.__r19Check = function(){
            palletizer: c18.palletizer, marketAudit: c18.marketAudit, bigScreen: c18.bigScreen,
            sat: c18.sat, farCull: c18.farCull, r19: window.__r19() };
 };
+"use strict";
 /* ================= R20 · 读数口与探针包 =================
  * __r20()：本轮单一读数口（扩容状态/货位对账 + 库龄分布/预警/周转）。
  * __r20Probe.expandRun：完整扩容实跑——确认扣款三方（台账 fixedCost 增量 =
@@ -27330,6 +27451,7 @@ window.__r20Check = function(){
            palletizer: c19.palletizer, marketAudit: c19.marketAudit, bigScreen: c19.bigScreen,
            sat: c19.sat, farCull: c19.farCull, r19: c19.r19, r20: window.__r20(), draw: drawProfile16() };
 };
+"use strict";
 /* ================= R21 · 读数口与探针包 =================
  * __r21()：本轮单一读数口（分段补偿当前值/4× 演算值/附加系数/附加电耗 + 促销状态/台账让利）。
  * __r21Probe.comp4Run(seconds)：4× 三组对照（新曲线 r21 / R18 旧上限 / 关补偿）同口径
@@ -27416,6 +27538,7 @@ window.__r21Check = function(){
            palletizer: c20.palletizer, marketAudit: c20.marketAudit, bigScreen: c20.bigScreen,
            sat: c20.sat, farCull: c20.farCull, r19: c20.r19, r20: c20.r20, r21: window.__r21(), draw: drawProfile16() };
 };
+"use strict";
 /* ================= R22 · 读数口与探针包 =================
  * __r22()：场景状态/记录 + 排班当前生效档位与三系数。
  * __r22Probe.stressRun(id, maxPumpSec)：经真实入口 startStress 触发，__pumpSim 推进
@@ -27495,6 +27618,7 @@ window.__r22Check = function(){
            palletizer: c21.palletizer, marketAudit: c21.marketAudit, bigScreen: c21.bigScreen,
            sat: c21.sat, farCull: c21.farCull, r19: c21.r19, r20: c21.r20, r21: c21.r21, r22: window.__r22(), draw: c21.draw };
 };
+"use strict";
 /* ================= R23 · 读数口与探针包 =================
  * __r23()：告警列表/条数 + 班次目标状态 + 停机归因六桶与运行时长。
  * __r23Probe.alertsRun()：把备件临时置 0，验告警中心出现备件耗尽告警（与大屏同源），跑后还原。
@@ -27627,6 +27751,7 @@ window.__r23Check = function(){
            palletizer: c22.palletizer, marketAudit: c22.marketAudit, bigScreen: c22.bigScreen,
            sat: c22.sat, farCull: c22.farCull, r19: c22.r19, r20: c22.r20, r21: c22.r21, r22: c22.r22, r23: window.__r23(), draw: c22.draw };
 };
+"use strict";
 /* ================= R24 · 读数口与探针包 =================
  * __r24()：码垛改造状态/运力对账 + 告警处置（当前告警带聚合计数与确认态、当日处置计数、处置历史）。
  * __r24Probe.palRun()：四线口径下改造全链——（未建第 4 线时先经真实入口建成）记改造前
@@ -27741,6 +27866,7 @@ window.__r24Check = function(){
            sat: c23.sat, farCull: c23.farCull, r19: c23.r19, r20: c23.r20, r21: c23.r21, r22: c23.r22, r23: c23.r23, r24: window.__r24(), draw: c23.draw };
 };
 
+"use strict";
 /* ================= [M1] R25 · 一键演示日（DEMO） =================
  * 控制台「▶ 演示日」：脚本化跑完一个浓缩生产日，全程走真实状态机与台账——
  * 接单 enqueueCurrentOrder（当前产品）+ 第二产品队列单（同一交期核定口径）；
@@ -27882,6 +28008,7 @@ document.addEventListener("click", function(e){
 }, true);
 document.addEventListener("keydown", function(e){ if(DEMO.on && e.key === "Escape") endDemo(true); });
 
+"use strict";
 /* ================= [M1] R25 · 运行存档导出 / 导入（SAVE） =================
  * 静态页没有跨设备自动持久化（R10 结论），正道是文件存档：导出当前运行状态
  * 为 JSON（生产状态 S / 各产品台账 / 仓库逐货位 SLOTS / 暂存与交接 / 批次
@@ -28225,6 +28352,7 @@ $("saveExportBtn").addEventListener("click", saveExport);
 $("saveImportBtn").addEventListener("click", function(){ $("saveFile").click(); });
 $("saveFile").addEventListener("change", function(){ if(this.files && this.files[0]) saveImportFile(this.files[0]); this.value = ""; });
 
+"use strict";
 /* ================= R25 · 读数口与探针包 =================
  * __r25()：演示状态与阶段日志 / 存档概览 / 性能复检参数。
  * __r25Probe.demoRun(maxPumpSec)：真实入口 startDemo 后以 __pumpSim 推进，
@@ -28287,6 +28415,7 @@ window.__r25Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R26 · 产品组合建议（MIX，只建议不动手） =================
  * 数据全是既有账的读数：单瓶毛利 = 近 N 天日报归档 data.perProd 的分产品当日
  * 利润 ÷ 产量（R26 起归档才有 perProd，旧归档不计入样本）；满意度贡献 =
@@ -28357,6 +28486,7 @@ $("mixAdoptBtn").addEventListener("click", function(){
   renderMix();
 });
 
+"use strict";
 /* ================= R26 · 读数口与探针包 =================
  * __r26()：ESG 当日/累计派生 + 因子 / 组合建议全文与各产品分量 / 默认下单状态。
  * __r26Probe.carbonAudit()：碳账逐项重算（当日增量口径与全周期口径各验一次）。
@@ -28466,6 +28596,7 @@ window.__r26Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R27 · 读数口与复测探针（P0 防撞定案） =================
  * __r27()：当前 __navStats 全量（含 worst 定位串 / neg 负样本计数 / exempt
  * 豁免计数）+ 修复参数。__r27Probe.navRun()：受控复测——重置统计后完整跑
@@ -28508,6 +28639,7 @@ window.__r27Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R28 · 读数口 / 探针 / 回归包 =================
  * __r28()：本轮读数——DrawCall 普查 + 目标、运行时后处理统计、防撞门规格与最近结果。
  * __r28Probe.navGate()【B 项常驻】：防撞断言门——复跑 __r27Probe.navRun()（豁免
@@ -28576,6 +28708,7 @@ window.__r28Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R30 · 经营复盘（REVIEW30）+ 新手任务链（TASKS30） =================
  * 复盘：区间汇算只读既有数据源——当日 = dayrepDelta() 实时做差；近 7/30 天 =
  * DAYREP.history 中带 data 的归档条目求和（data 由 archiveDayData 落盘，R30 起
@@ -28738,6 +28871,7 @@ function renderTasks30(){
 }
 function tasksReset30(){ TASKS30.done = {}; TASKS30.celebrated = false; __tasksSig30 = ""; renderTasks30(); }
 
+"use strict";
 /* ================= R32 打包轮 · A 项：经营挑战第二季（CHAL32） =================
  * 与新手链分开的硬目标组（独立卡、独立隐藏、完成度各自计）。每条判定只读既有
  * 数据源现算当前值/目标值：OEE = 归档 data.oee 与当前 oee() 取高；零逾期/满意度/
@@ -28850,6 +28984,7 @@ function chalReset32(){ CHAL32.done = {}; CHAL32.celebrated = false; CHAL32.full
   var tb = $("chalToggleBtn"); if(tb) tb.addEventListener("click", function(){ CHAL32.hidden = !CHAL32.hidden; __chalSig32 = ""; renderChal32(); });
 })();
 
+"use strict";
 /* ================= R32 打包轮 · B 项：全局命令面板（CMDK32） =================
  * 索引在每次打开时现场生成（cmdkBuildIndex32），与现有注册同源、零手写清单：
  * 按钮动作 = DOM 全部带 id 的 button（标签读 textContent）；面板区 = 数据抽屉
@@ -28984,6 +29119,7 @@ window.__cmdk32 = function(){ return { indexed: CMDK32.items.length, isOpen: CMD
   var tb = $("taskToggleBtn"); if(tb) tb.addEventListener("click", function(){ TASKS30.hidden = !TASKS30.hidden; __tasksSig30 = ""; renderTasks30(); });
 })();
 
+"use strict";
 /* ================= R29 · 读数口 / 探针 / 回归包 =================
  * __r29()：现金审计（余额构成四项）+ 季节当前值 + 最近一单四路因子明细 + 目标。
  * __r29Probe.cashRun()：贷款全周期实跑——放款到账差 = 本金、泵送后计提利息 >0、
@@ -29058,6 +29194,7 @@ window.__r29Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R30 · 读数口 / 探针 / 回归包 =================
  * __r30()：复盘最近汇算 + 任务链进度。
  * __r30Probe.reviewRun()：泵产 + 连归两天后三区间各生成一次，逐项独立重算
@@ -29129,6 +29266,7 @@ window.__r30Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R31 · 复盘环比（REVIEW31）+ 唤回钮可达性 =================
  * __r31()：最近一次复盘的上一周期汇算（prev）+ 配置。
  * __r31Probe.momRun()：连归三天后生成当日 / 近 7 天复盘，逐项独立重算上一
@@ -29233,6 +29371,7 @@ window.__r31Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R32 · 码垛旁堆积定案（分段埋点 + 全量可视化 + 假垛清除 + 满位增援） =================
  * __r32()：分段读数（与 __palletizer().seg32 同源）+ 产线假垛残数（应恒 0）。
  * __r32Probe.stage60()：默认负荷 1× 泵 CONFIG.r32.stage60Min 仿真分钟，逐片
@@ -29367,6 +29506,7 @@ window.__r32Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R33 读数口 / 探针 / 回归链 ================= */
 window.__r33 = function(){
   var tier = touTierAt(S.simMin);
@@ -29524,6 +29664,7 @@ window.__r33Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= R34 读数口 / 探针 / 回归链 ================= */
 window.__r34 = function(){
   var lotSum = 0, avail = 0;
@@ -29652,6 +29793,7 @@ window.__r34Check = function(){
   return out;
 };
 
+"use strict";
 /* ================= [M1] R35 · 双供应商体系（SUP35） + 一键审计包导出（AUDITPACK35） =================
  * 【双供应商】SUP35.sel = 下一次下单的供应商（调度台 #supSeg35，默认甲；手动单与
  * 安全库存自动单同走所选供应商）。下单点 orderRawNow 按供应商参数抽定本单承诺/
@@ -29936,6 +30078,7 @@ function auditPackVerify35(pack){
            genealogyRowsOk: !!gene && gene.rows === TRACE.records.length,
            buysRows: MARKET.buysLog.length };
 }
+"use strict";
 /* ================= R83 · 审计包生成即校验（序列化后逐份重解析抽查） =================
  * 口径见 CONFIG.r83 头注：auditVerify83 把包序列化成字节后从字节重解析，
  * 每份文件经 audit83Samples 抽 ≥3 个关键值与活台账独立重算核对（活值
@@ -30207,6 +30350,7 @@ function exportAuditPack35(dryRun83){
   return pack;
 }
 $("auditPackBtn35").addEventListener("click", function(){ exportAuditPack35(); });
+"use strict";
 /* ================= R77 · CSV 导出包（六表合并捆绑下载） =================
  * 选型（记入交接文档 R77 节）：六表合并为单个 .csv、以注释行分隔各表
  * ——CSV 的用途是带去表格软件再加工，合并单文件一次下载最省事、不必
@@ -30405,6 +30549,7 @@ window.__r36Check = function(){
   return out;
 };
 
+"use strict";
 function loop(ts){
   if(PERF59.tFirstFrame === null) PERF59.tFirstFrame = (window.performance && performance.now) ? performance.now() : null;   /* R59 打点：首帧 */
   requestAnimationFrame(loop);
