@@ -46,7 +46,7 @@ function buildRealism47(){
   }
   plate47(g, "屋面光伏电站", "PV " + C.pv.capacityKw + " kWp · 估算发电 / 自发自用", 63, roofY + 2.6, 0);
   }
-  if(!stage62Defer("pv47", "屋面光伏阵列", g, buildPv47)) buildPv47();
+  if(!stage62Defer("pv47", "屋面光伏阵列", g, buildPv47, "exterior")) buildPv47();
   /* ---------- B1 厂界围栏（南门两处开口：原料门/成品门） ---------- */
   var postPos = [];
   function fenceRun(x0, z0, x1, z1){
@@ -132,7 +132,7 @@ function buildRealism47(){
     /* R62：cars 计数已核心级预置（= 6），此处不重复累加 */
   });
   }
-  if(!stage62Defer("park47", "员工停车场静态车辆", g, buildParkCars47)) buildParkCars47();
+  if(!stage62Defer("park47", "员工停车场静态车辆", g, buildParkCars47, "exterior")) buildParkCars47();
   plate47(g, "员工停车场", "STAFF PARKING", G.parkX - 20, GY + 3.2, G.parkZ - 11.5);
   function buildGreen47(){
   /* ---------- B6 绿化带 + 行道树 ---------- */
@@ -155,7 +155,7 @@ function buildRealism47(){
   g.add(trInst); g.add(cnInst);   /* 树干/树冠各 1 实例网格（简模行道树，DrawCall 守线下保留双件） */
   R47.gate.trees = ti;
   }
-  if(!stage62Defer("green47", "绿化带 + 行道树", g, buildGreen47)) buildGreen47();
+  if(!stage62Defer("green47", "绿化带 + 行道树", g, buildGreen47, "exterior")) buildGreen47();
   function buildFire47(){
   /* ---------- C 消防点（沿墙布设） ---------- */
   var fireM = M(C.fire.color, 0.55, 0.15);
@@ -182,7 +182,7 @@ function buildRealism47(){
   plate47(g, "消防沙箱", "FIRE SAND · 动力站旁", sp[0], 1.7, sp[1] + 0.6);
   R47.fire.sand = 1;   /* R62：plates 计数已核心级预置 */
   }
-  if(!stage62Defer("fire47", "消防点（消火栓/灭火器/沙箱）", g, buildFire47)) buildFire47();
+  if(!stage62Defer("fire47", "消防点（消火栓/灭火器/沙箱）", g, buildFire47, "exterior")) buildFire47();
 }
 function scaleDraw47(){
   var ctx = R47.gate.scaleCtx; if(!ctx) return;

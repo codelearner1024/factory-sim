@@ -134,7 +134,7 @@ function buildScene(){
   mergeAllStaticGroups();   /* R5：纯静态组按材质合并（在小件阴影规则之后执行，合并网格继承来源 cast/receive 标记；策略与范围见 buildScene 前 R5 一节）。R62：登记了装饰级待补建内容的组（STAGE62.pendingRoots）整组跳过，补建时同口径合并 */
   /* R62：铭牌图集 + 透明合并改为装饰级末项——图集须等全部装饰组牌面到齐才与
    * 全同步构建同结果；分级关闭时在此照旧同步执行（与 R61 及以前逐字同路）。 */
-  if(!stage62Defer("atlas45", "铭牌图集 + 透明合并（后处理）", null, stage62BuildAtlas)){ atlasMerge45(); mergeSharedTransparent45(); }
+  if(!stage62Defer("atlas45", "铭牌图集 + 透明合并（后处理）", null, stage62BuildAtlas, "atlas")){ atlasMerge45(); mergeSharedTransparent45(); }
   else STAGE62.byId["atlas45"].post = true;
   window.__setShadowTier(window.__shadowTier);   /* R4：粒子系统此时已建好，重调一次让当前档的粒子保留比例（drawRange）真正落到几何上 */
 }

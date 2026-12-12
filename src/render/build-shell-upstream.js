@@ -1,7 +1,7 @@
 "use strict";
 /* ---------------- [M2] 分区 builder · 厂房壳体 buildShell ---------------- */
 function buildShell(){
-  var g = new THREE.Group(); scene.add(g);
+  var g = new THREE.Group(); scene.add(g); D.shellGroup97 = g;   /* R97：外壳/地面/屋面根登记，总览与远区唯一常驻室内层 */
   /* outside ground */
   var out = new THREE.Mesh(new THREE.PlaneGeometry(1000,1000), M(0x59615b,1,0));
   out.rotation.x = -Math.PI/2; out.position.y = -1.06; out.receiveShadow = true; g.add(out);

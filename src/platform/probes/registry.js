@@ -320,6 +320,8 @@ var PROBE_REGISTRY96 = {
   "__traceAudit": "src/core/features/trace-audit34.js",
   "__uiPrefs": "src/ui/controls.js",
   "__vehComp": "src/core/kernel/veh-sat.js",
+  "__r97": "src/render/zone97.js",
+  "__r97Probe": "src/render/zone97.js",
   "__whCheck": "src/core/features/r53-shift-slot.js"
 };
 window.__probeRegistry96 = function(){ return PROBE_REGISTRY96; };

@@ -163,7 +163,7 @@ function buildRealism43(){
     });
     var coolPlate = nameplateMesh("冷却塔群", "COOLING TOWER ×3 · 屋面", 2.4); coolPlate.position.set(82, 10.4, -54.2); gu.add(coolPlate);
   }
-  if(!stage62Defer("cool43", "屋面冷却塔群", gu, buildCool43)) buildCool43();
+  if(!stage62Defer("cool43", "屋面冷却塔群", gu, buildCool43, "utilities")) buildCool43();
   [-1, 1].forEach(function(rz){                                                               /* RO 第 3 排膜壳（既有 2 排 4 支 → 共 6 支） */
     var tube = CY(gu, 0.27, 0.27, 5.6, M(0xe8e2cf, 0.45, 0.1), -86.8, 2.55, -54 + rz * 0.55, 12);
     tube.rotation.z = Math.PI / 2; tube.position.set(-84, 2.82, -54 + rz * 0.55);

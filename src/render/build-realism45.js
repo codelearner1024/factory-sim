@@ -390,8 +390,9 @@ function mergeSharedTransparent45(){
       anc = anc.parent;
     }
     if(!ok) return;
-    var key = root.uuid + "|" + m.uuid;
-    if(!buckets[key]){ buckets[key] = { root: root, mat: m, list: [] }; order.push(key); }
+    var zone97 = D.zone97.mergeZone(o);   /* R97：透明合并桶同不跨区 */
+    var key = root.uuid + "|" + zone97 + "|" + m.uuid;
+    if(!buckets[key]){ buckets[key] = { root: root, mat: m, list: [], zone: zone97 }; order.push(key); }
     buckets[key].list.push(o);
   });
   order.forEach(function(key){
@@ -422,6 +423,7 @@ function mergeSharedTransparent45(){
     var merged = new THREE.Mesh(geo, b.mat);
     merged.castShadow = b.list.some(function(mm){ return mm.castShadow; });
     merged.receiveShadow = b.list.some(function(mm){ return mm.receiveShadow; });
+    D.zone97.tagMerged(merged, b.zone, b.list);
     b.list.forEach(function(mm){ if(mm.parent) mm.parent.remove(mm); });
     b.root.add(merged);
     TRANSMERGE45.after += 1; TRANSMERGE45.buckets++;

@@ -28,8 +28,9 @@ function mergeStaticGroup(root){
     if(clickables.indexOf(m) >= 0){ skipped++; return; }                       /* 点选 hitbox 不合 */
     if(!m.material || m.material.colorWrite === false){ skipped++; return; }    /* 隐形盒兜底 */
     if(!m.geometry || !m.geometry.attributes || !m.geometry.attributes.position || !m.geometry.attributes.normal){ skipped++; return; }
-    var key = mergeMaterialKey(m.material);
-    if(!buckets[key]){ buckets[key] = { mat: m.material, list: [] }; order.push(key); }
+    var zone97 = D.zone97.mergeZone(m);   /* R97：合并桶不得跨房间，否则远区无法整桶剔除 */
+    var key = zone97 + "|" + mergeMaterialKey(m.material);
+    if(!buckets[key]){ buckets[key] = { mat: m.material, list: [], zone: zone97 }; order.push(key); }
     buckets[key].list.push(m);
   });
   var before = meshes.length, mergedMeshes = 0, removed = 0;
@@ -61,7 +62,7 @@ function mergeStaticGroup(root){
     var merged = new THREE.Mesh(geo, b.mat);
     merged.castShadow = b.list.some(function(m){ return m.castShadow; });
     merged.receiveShadow = b.list.some(function(m){ return m.receiveShadow; });
-    merged.userData.r5Merged = key;
+    merged.userData.r5Merged = key; D.zone97.tagMerged(merged, b.zone, b.list);
     b.list.forEach(function(m){ if(m.parent) m.parent.remove(m); removed++; });
     root.add(merged); mergedMeshes++;
   });
@@ -171,8 +172,9 @@ function mergeEquipmentStatic(){
       anc = anc.parent;
     }
     if(blocked){ st.excluded.dynamic++; return; }
-    var key = root.uuid + "|" + mergeMaterialKey(m.material);
-    if(!buckets[key]){ buckets[key] = { root: root, mat: m.material, list: [] }; order.push(key); }
+    var zone97 = D.zone97.mergeZone(m);   /* R97：设备深合并同按房间分桶（旧版 scene 根同材质桶横跨全厂） */
+    var key = root.uuid + "|" + zone97 + "|" + mergeMaterialKey(m.material);
+    if(!buckets[key]){ buckets[key] = { root: root, mat: m.material, list: [], zone: zone97 }; order.push(key); }
     buckets[key].list.push(m);
   });
   var minBucket = CONFIG.perf.mergeMinBucket || 2, removedTotal = 0;
@@ -206,7 +208,7 @@ function mergeEquipmentStatic(){
     var merged = new THREE.Mesh(geo, b.mat);
     merged.castShadow = b.list.some(function(m){ return m.castShadow; });
     merged.receiveShadow = b.list.some(function(m){ return m.receiveShadow; });
-    merged.userData.r7Merged = key;
+    merged.userData.r7Merged = key; D.zone97.tagMerged(merged, b.zone, b.list);
     b.list.forEach(function(m){ if(m.parent) m.parent.remove(m); });
     b.root.add(merged);
     st.mergedMeshes++; st.buckets++; removedTotal += b.list.length - 1;

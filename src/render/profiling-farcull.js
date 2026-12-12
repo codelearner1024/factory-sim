@@ -129,8 +129,9 @@ function mergeLineStatic28(root){
       anc = anc.parent;
     }
     if(blocked){ st.excluded.dynamic++; return; }
-    var key = broot.uuid + "|" + mergeMaterialKey(m.material);
-    if(!buckets[key]){ buckets[key] = { root: broot, mat: m.material, list: [] }; order.push(key); }
+    var zone97 = D.zone97.mergeZone(m);   /* R97：运行期新线合并同按区 */
+    var key = broot.uuid + "|" + zone97 + "|" + mergeMaterialKey(m.material);
+    if(!buckets[key]){ buckets[key] = { root: broot, mat: m.material, list: [], zone: zone97 }; order.push(key); }
     buckets[key].list.push(m);
   });
   var removed = 0;
@@ -161,7 +162,7 @@ function mergeLineStatic28(root){
     var merged = new THREE.Mesh(geo, b.mat);
     merged.castShadow = b.list.some(function(m){ return m.castShadow; });
     merged.receiveShadow = b.list.some(function(m){ return m.receiveShadow; });
-    merged.userData.r28Merged = key;
+    merged.userData.r28Merged = key; D.zone97.tagMerged(merged, b.zone, b.list);
     b.list.forEach(function(m){ if(m.parent) m.parent.remove(m); removed++; });
     b.root.add(merged); st.mergedMeshes++;
   });

@@ -90,7 +90,7 @@ function buildRealism46(){
   var fc = CY(g, 0.04, 0.04, 0.5, DARKSTEEL, 34.2, 1.44, -57.48, 8); fc.rotation.x = Math.PI / 2; fc.castShadow = false;
   plate46(g, "理化实验台", "PHYS-CHEM BENCH · 糖度 / 酸度 / 电导", 36, 3.3, -58.75);
   }
-  if(!stage62Defer("lab46", "QA 实验室小件（微生物室/留样格柜/理化台）", g, buildLab46)) buildLab46();
+  if(!stage62Defer("lab46", "QA 实验室小件（微生物室/留样格柜/理化台）", g, buildLab46, "utilities")) buildLab46();
   function buildCo246(){
   /* ---------- C CO₂ 气瓶间（碳酸化机旁：黄肩钢瓶 + 防倒链/栏 + 汇流排） ---------- */
   var cx = C.co2.cageX, cz = C.co2.cageZ;
@@ -124,7 +124,7 @@ function buildRealism46(){
   lamp46.position.set(cx + 3.2, 2.25, cz - 2.2); lamp46.castShadow = false; scene.add(lamp46);
   STAGE62.looseMeshes.push(lamp46);   /* R62：灯球直挂 scene（不在静态组根下），登记供 settle 时 farCull 增补收录 */
   }
-  if(!stage62Defer("co246", "CO₂ 气瓶间", g, buildCo246)) buildCo246();
+  if(!stage62Defer("co246", "CO₂ 气瓶间", g, buildCo246, "filling")) buildCo246();
   /* ---------- D1 月台门封 + 挡鼠板（三樘月台门内侧） ---------- */
   var sealM = M(0x1d2126, 0.85, 0);
   CONFIG.layout.dockBays.forEach(function(bx){

@@ -40,9 +40,9 @@ function lazy59Activate(reason){
 var STAGE62 = { items: [], byId: {}, pendingRoots: [], mergedRoots: [], atlasBuilt: false,
                 settled: false, settleMs: null, scheduled: false, startedAt: null, looseMeshes: [] };
 function stage62Now(){ return (window.performance && performance.now) ? performance.now() : 0; }
-function stage62Defer(id, label, root, fn){
+function stage62Defer(id, label, root, fn, zone){   /* R97：zone 为 Phase 3 分区调度字段（清单见 render/zone97.js） */
   if(typeof CONFIG === "undefined" || !CONFIG.r62 || !CONFIG.r62.enabled) return false;
-  var it = { id: id, label: label, root: root || null, fn: fn, built: false, ms: null, post: false };
+  var it = { id: id, label: label, root: root || null, fn: fn, zone: zone || null, built: false, ms: null, post: false };
   STAGE62.items.push(it); STAGE62.byId[id] = it;
   if(root && STAGE62.pendingRoots.indexOf(root) < 0) STAGE62.pendingRoots.push(root);
   return true;

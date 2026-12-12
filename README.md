@@ -7,8 +7,8 @@
 本仓库在每轮构建交付后，把当时的 `index.html` + `assets/` + `space.json` 同步进来并提交，
 于是获得完整的 git 提交记录、diff 与标签；它就是这个项目的版本账本。
 
-## 结构（R95 Phase 1 起 src/ 为源码真相；R96 Phase 2 节内分层）
-- `src/` — 模块源码（按 ARCHITECTURE_PLAN_V2 §4.2 函数簇切分：`core/config/`（R96 Phase 2 起：base 基础键 + rNN 每轮一文件 + tail 尾部键，构建按原序合并回同一 CONFIG）、`core/state`（文件头有状态清单注释）、`core/kernel`、`core/features/*` 每轮一节（汇算/探针/assert；render* 已摘至 `ui/features/*-render.js`）、`render/`、`ui/`、`platform/`（save 存档注册表 SAVE_CAPTURE_REGISTRY96、probes/registry.js 探针登记表）。改代码改这里，不要直接改 `index.html`。
+## 结构（R95 Phase 1 起 src/ 为源码真相；R96 Phase 2 节内分层；R97 Phase 3 分区渲染）
+- `src/` — 模块源码（按 ARCHITECTURE_PLAN_V2 §4.2 函数簇切分：`core/config/`（R96 Phase 2 起：base 基础键 + rNN 每轮一文件 + tail 尾部键，构建按原序合并回同一 CONFIG）、`core/state`（文件头有状态清单注释）、`core/kernel`、`core/features/*` 每轮一节（汇算/探针/assert；render* 已摘至 `ui/features/*-render.js`）、`render/`（含 `zone97.js` 九区 manifest 与总览/当前/相邻三档图层调度，新区只加清单条目）、`ui/`、`platform/`（save 存档注册表 SAVE_CAPTURE_REGISTRY96、probes/registry.js 探针登记表）。改代码改这里，不要直接改 `index.html`。
 - `scripts/build.mjs` — 朴素拼接构建（无打包器）：先校验（清单完整性 / 每模块单独可解析 / 拼接后主脚本可解析）再写文件；按原序拼接 `src/` 产出根目录 `index.html`，并产出 `dev.html` 分块入口（多 script 标签按序加载 `src/` 模块，备自托管）。用法：`node scripts/build.mjs`。
 - `index.html` — 构建产物（出货形态：index.html + assets/three.min.js）。函数体与全局名与拆分前逐字一致，拼接接缝仅每模块首行 `"use strict";`。
 - `dev.html` — 分块版 dev 入口（构建产物，只产出不部署）。

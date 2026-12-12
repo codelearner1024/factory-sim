@@ -12,6 +12,7 @@ function loop(ts){
   }
   updateScene(dt, ts/1000);
   updateCamera(dt);
+  D.zone97.step();   /* R97：相机距离/目标驱动分区三档（图层切换分帧排空；模拟与车辆控制器已在上方照常推进） */
   farCullStep();   /* R18：按相机距离整表切换小件远距剔除（状态未变时零开销） */
   renderer.render(scene, camera);
   uiTick++;

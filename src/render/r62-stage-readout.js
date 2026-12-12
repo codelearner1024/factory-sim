@@ -34,7 +34,7 @@ function farCullCandidates62(){   /* R62 诊断：与 collectFarCull 同过滤�
 }
 window.__r62 = function(){
   return { cfg: CONFIG.r62, cullCand: farCullCandidates62(),
-           items: STAGE62.items.map(function(i){ return { id: i.id, label: i.label, built: i.built, ms: i.ms, post: i.post }; }),
+           items: STAGE62.items.map(function(i){ return { id: i.id, label: i.label, zone: i.zone || null, built: i.built, ms: i.ms, post: i.post }; }),
            settled: STAGE62.settled, settleMs: STAGE62.settleMs,
            mergedRoots: STAGE62.mergedRoots,
            perf: { evalMs: PERF59.tEvalEnd, sceneCoreMs: PERF59.sceneMs, firstFrameMs: PERF59.tFirstFrame,
