@@ -1,4 +1,8 @@
 "use strict";
+/* R96 · state 清单化（Phase 2，只加注释不改代码）：本模块归属 core/state，
+ * 状态变量：S / history；
+ * 同居函数（随状态节走、未拆）：（无）。
+ * 初始化顺序与变量名逐字未动；存档捕获登记见 platform/save.js 的 SAVE_CAPTURE_REGISTRY96。 */
 /* ================= [M1] 仿真内核 · 全局状态 S（单一事实源） =================
  * S 只由内核 step() 与 UI 意图（开停/参数/换产）修改；渲染层只读。
  * changeover 非空即处于换型状态机：{ to:目标产品, fromName, left:剩余分钟, total }。 */

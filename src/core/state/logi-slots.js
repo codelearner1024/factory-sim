@@ -1,4 +1,8 @@
 "use strict";
+/* R96 · state 清单化（Phase 2，只加注释不改代码）：本模块归属 core/state，
+ * 状态变量：LOGI / SLOTS；
+ * 同居函数（随状态节走、未拆）：prodNameOf / logiStagePush / dockStatusText。
+ * 初始化顺序与变量名逐字未动；存档捕获登记见 platform/save.js 的 SAVE_CAPTURE_REGISTRY96。 */
 /* ================= R9 · 逐货位物流状态（LOGI / SLOTS） =================
  * LOGI = 渲染侧物流任务状态（与内核 WH 同源守恒，事件点见 syncWhStock）：
  * stage[] 下线暂存位上的托盘队列 {seq 全局入库序号, productId, posIdx 暂存位号}——内核 stepR2 只把

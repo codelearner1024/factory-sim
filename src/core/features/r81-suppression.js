@@ -38,21 +38,7 @@ function supp81Fp(){
        + "|" + sh86f.shelved + "|" + (sh86f.log || []).length + "|" + (sh86f.events || []).length;
 }
 var __supp81Sig = "";
-function renderSupp81(){
-  var el = document.getElementById("supp81Panel"); if(!el) return;
-  var sg = supp81Agg();
-  var sig = [sg.enabled ? 1 : 0, sg.winMin, sg.attempts, sg.passed, sg.suppressed, sg.shelved, Math.floor(S.simMin / 30)].join("|");
-  if(sig === __supp81Sig) return; __supp81Sig = sig;
-  var html = "";
-  html += '<div style="margin:2px 0"><button class="tgl" data-supp81-toggle aria-pressed="' + (sg.enabled ? "true" : "false") + '">' + (sg.enabled ? "🛡 同源重复抑制：开" : "同源重复抑制：关") + '</button>'
-        + ' <span style="opacity:.8">抑制窗</span> <button class="btn" data-supp81-win="-1" style="padding:1px 8px;font-size:12px">−</button> <b>' + sg.winMin + '</b> <button class="btn" data-supp81-win="1" style="padding:1px 8px;font-size:12px">＋</button> <span style="opacity:.8">仿真分钟（同源距上次通过触发不足此宽 → 抑制）</span></div>';
-  html += '<div style="margin:2px 0">累计：触发尝试 <b>' + sg.attempts + '</b> = 通过 <b>' + sg.passed + '</b> + 被抑制 <b>' + sg.suppressed + '</b> + 搁置中 <b>' + sg.shelved + '</b>（三路恒等' + (sg.identOk ? "成立" : "异常") + "）"
-        + (sg.enabled ? "" : " · 当前关闭：触发全量落账、与既有口径逐值一致") + "</div>";
-  if(sg.bySrc.length) html += '<div style="margin:2px 0">逐源被抑制（累计）：' + sg.bySrc.map(function(x){ return "[" + x.source + "] " + x.n + " 次"; }).join("、") + "</div>";
-  else html += '<div style="margin:2px 0;opacity:.75">逐源被抑制（累计）：尚无被抑制触发。</div>';
-  html += '<div style="margin:2px 0;opacity:.75">被抑制的触发不进逐次触发日志、不刷新发生时刻，只在此落账计数；洪水分析格末行给窗口口径（逐源抑制数 + 抑制率）。开关与计数随存档保留。</div>';
-  el.innerHTML = html;
-}
+/* R96 节内分层：renderSupp81 已摘至 src/ui/features/r81-suppression-render.js（函数体逐字，调用点不动）。 */
 function supp81SetEnabled81(on){
   var st = supp81State(); st.enabled = !!on;
   __supp81Sig = ""; if(typeof __flood77Sig !== "undefined") __flood77Sig = "";

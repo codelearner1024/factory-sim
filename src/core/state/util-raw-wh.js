@@ -1,4 +1,8 @@
 "use strict";
+/* R96 · state 清单化（Phase 2，只加注释不改代码）：本模块归属 core/state，
+ * 状态变量：UTIL / RAW / WH；
+ * 同居函数（随状态节走、未拆）：rawAlertState / rawEtaText。
+ * 初始化顺序与变量名逐字未动；存档捕获登记见 platform/save.js 的 SAVE_CAPTURE_REGISTRY96。 */
 /* ================= [M1] R2 · 公用工程 + 仓储物流联动状态（UTIL / RAW / WH / SHIP） =================
  * 这一组是「辅助系统」的单一事实源，全部在 step() 末尾的 stepR2(dtMin, produced, sterMove, supMove) 里推进，
  * 渲染层（锅炉火焰/烟气、空压灯、水位视管、冷库门、叉车/AGV 门控、卡车/罐车动线）与抽屉「公用工程状态」只读它们。

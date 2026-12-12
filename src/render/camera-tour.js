@@ -389,7 +389,7 @@ function initControls(){
     pointers.delete(e.pointerId);
     if(pointers.size < 2){ lastPinch = 0; prevMid = null; }
     if(pointers.size === 0) camDragging = false;
-    if(wasClick) pickAt(e.clientX, e.clientY);
+    if(wasClick && !pickAt(e.clientX, e.clientY) && S.selected){ S.selected = null; renderInfo(); }   /* R96 面板关闭修复：点画布空白处关闭信息面板（点中设备 pickAt 命中则切换不关；拖拽 wasClick=false 不关） */
   }
   el.addEventListener("pointerup", endPointer);
   el.addEventListener("pointercancel", endPointer);

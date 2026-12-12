@@ -49,6 +49,91 @@ function assignInto25(target, src){
   Object.keys(src).forEach(function(k){ target[k] = src[k]; });
   return target;
 }
+/* R96 · 架构重构 Phase 2：saveCapture 注册表化——原 saveCapture 返回对象字面量的每个字段
+ * 在此逐项登记（字段名 / 状态归属模块 / 捕获函数），捕获表达式逐字搬自原字面量（仅 sCopy/carried
+ * 两个局部量改经 ctx 传入）；saveCapture 按登记顺序逐项求值拼 payload，字段序、求值序、
+ * FSIM_SAVE v1 信封与改前逐字段等价（SaveCheck 十二项 + saveRoundTrip 把关）。
+ * 新增状态段入档时在此登记一行，不要再往 saveCapture 本体里加字段。 */
+var SAVE_CAPTURE_REGISTRY96 = [];
+function saveRegister96(key, owner, capture){ SAVE_CAPTURE_REGISTRY96.push([key, owner, capture]); }
+saveRegister96("productId", "core/state/products", function(ctx){ return product.id; });
+saveRegister96("S", "core/state/global-s", function(ctx){ return ctx.sCopy; });
+saveRegister96("ledger", "core/state/ledger", function(ctx){ return ledger; });
+saveRegister96("orderq", "core/kernel/qc-orderq", function(ctx){ return ORDERQ; });
+saveRegister96("ordersDone", "core/kernel/qc-orderq", function(ctx){ return ORDERS_DONE; });
+saveRegister96("waves", "core/kernel/qc-orderq", function(ctx){ return WAVES; });
+saveRegister96("coStats", "core/kernel/changeover", function(ctx){ return CO_STATS; });
+saveRegister96("qc", "core/kernel/qc-orderq", function(ctx){ return QC; });
+saveRegister96("eco", "core/kernel/penalty-eco-spares", function(ctx){ return ECO; });
+saveRegister96("spares", "core/kernel/penalty-eco-spares", function(ctx){ return SPARES; });
+saveRegister96("faultlog", "core/kernel/penalty-eco-spares", function(ctx){ return FAULTLOG; });
+saveRegister96("market", "core/kernel/market", function(ctx){ return MARKET; });
+saveRegister96("sat", "core/kernel/qc-orderq", function(ctx){ return SAT; });
+saveRegister96("audit17", "core/features/market-audit17", function(ctx){ return AUDIT17; });
+saveRegister96("veh", "core/kernel/veh-sat", function(ctx){ return VEH; });
+saveRegister96("ship", "core/state/util-raw-wh", function(ctx){ return SHIP; });
+saveRegister96("aseptic", "core/state/aseptic", function(ctx){ return (function(){ ASEPTIC.feed36 = ASEPTIC_FEED36; return ASEPTIC; })(); });
+saveRegister96("raw", "core/state/util-raw-wh", function(ctx){ return RAW; });
+saveRegister96("sterFeed", "core/state/aseptic", function(ctx){ return STER_FEED; });
+saveRegister96("sterDyn", "core/kernel/ster37-ster2", function(ctx){ return STER_DYN; });
+saveRegister96("bp", "core/kernel/blend-batch-bp", function(ctx){ return BP; });
+saveRegister96("pal", "core/kernel/palletizer-pal", function(ctx){ return PAL; });
+saveRegister96("wh", "core/state/util-raw-wh", function(ctx){ return pick25(WH, ["inCases", "outCases", "stockCases", "producedCases", "head", "sinceProduce"]); });
+saveRegister96("stations", "core/kernel/station-line", function(ctx){ return stations.map(function(st){ return pick25(st, ["queue", "done", "faults", "faultLeft", "maintLeft", "lastMove", "lastCap", "lastDt", "cipLeft", "sinceCip"]); }); });
+saveRegister96("lines", "core/kernel/station-line", function(ctx){ return lines.map(function(l){ return pick25(l, ["on", "queue", "capQ", "done", "faults", "faultLeft", "maintLeft", "lastMove", "pid", "coLeft", "coTo", "drainTo"]); }); });
+saveRegister96("health", "core/kernel/pm", function(ctx){ return HEALTH.map(function(e){ return { name: e.name, health: e.health, warned: e.warned, runMin: e.runMin || 0, lastMaintMin: (e.lastMaintMin === undefined ? null : e.lastMaintMin), lastRepairMin: (e.lastRepairMin === undefined ? null : e.lastRepairMin), plannedMin: (e.plannedMin === undefined ? null : e.plannedMin), bornMin: (e.bornMin === undefined ? null : e.bornMin) }; }); });
+saveRegister96("pm", "core/kernel/pm", function(ctx){ return PM; });
+saveRegister96("trace", "core/state/trace", function(ctx){ return { epoch: TRACE.epoch, records: TRACE.records, yieldByKey: TRACE.yieldByKey, lastQcSamples: TRACE.lastQcSamples, qcTimes: TRACE.qcTimes }; });
+saveRegister96("slots", "core/state/logi-slots", function(ctx){ return SLOTS.map(function(s){ return pick25(s, ["taken", "reserved", "seq", "productId", "batchKey", "inAtMin", "quar"]); }); });
+saveRegister96("logi", "core/state/logi-slots", function(ctx){ return { nextSeq: LOGI.nextSeq, stage: LOGI.stage, handover: LOGI.handover }; });
+saveRegister96("carried", "render/logistics-controller", function(ctx){ return ctx.carried; });
+saveRegister96("dayrep", "core/features/dayrep", function(ctx){ return { base: DAYREP.base, history: DAYREP.history }; });
+saveRegister96("alertc", "core/features/alertc24", function(ctx){ return { items: ALERTC.items, day: ALERTC.day, history: ALERTC.history }; });
+saveRegister96("down23", "core/features/alert23", function(ctx){ return DOWN23; });
+saveRegister96("tgt23", "core/features/alert23", function(ctx){ return TGT23; });
+saveRegister96("age", "core/features/exp20-age", function(ctx){ return AGE; });
+saveRegister96("exp", "core/features/exp20-age", function(ctx){ return pick25(EXP, ["done", "building", "spent", "builds"]); });
+saveRegister96("exp4", "core/kernel/exp4", function(ctx){ return pick25(EXP4, ["built", "building", "spent"]); });
+saveRegister96("palup", "core/kernel/palup", function(ctx){ return clone25(PALUP); });
+saveRegister96("ster2", "core/kernel/ster37-ster2", function(ctx){ return clone25(STER2); });
+saveRegister96("sterq37", "core/kernel/ster37-ster2", function(ctx){ return { segs: clone25(STER37.segs), doneSegs: clone25(STER37.doneSegs), jumps: clone25(STER37.jumps) }; });
+saveRegister96("sched38", "core/features/sched38", function(ctx){ return { preset: SCHED38.preset.slice() }; });
+saveRegister96("promo", "core/features/promo21", function(ctx){ return PROMO; });
+saveRegister96("stress", "core/features/stress22", function(ctx){ return pick25(STRESS, ["records", "rawCutUntil", "surgeUntil", "powerLeft"]); });
+saveRegister96("staff", "core/kernel/shift-staff", function(ctx){ return STAFF; });
+saveRegister96("shiftTotals", "core/kernel/shift-staff", function(ctx){ return SHIFT.totals; });
+saveRegister96("palRate", "core/config/r14", function(ctx){ return CONFIG.r14.rateCasesPerMin; });
+saveRegister96("esg", "core/kernel/penalty-eco-spares", function(ctx){ return ESG; });
+saveRegister96("mix", "core/features/mix26", function(ctx){ return { defaultPid: MIX.defaultPid }; });
+saveRegister96("mixstat", "core/features/mix26", function(ctx){ return MIXSTAT; });
+saveRegister96("cash29", "core/features(r29)", function(ctx){ return clone25(CASH); });
+saveRegister96("tasks30", "core/features(r30)", function(ctx){ return clone25(TASKS30); });
+saveRegister96("chal32", "core/features(r32)", function(ctx){ return clone25(CHAL32); });
+saveRegister96("recall33", "core/features(r33)", function(ctx){ return clone25(RECALL); });
+saveRegister96("raw34", "core/features(r34)", function(ctx){ return { lots: clone25(RAWLOTS34), rec: clone25(RAWREC34), audit: { atMin: TRACEAUDIT34.atMin, ok: TRACEAUDIT34.ok } }; });
+saveRegister96("sup35", "core/features(r35)", function(ctx){ return clone25(SUP35); });
+saveRegister96("mig36", "core/features(r36)", function(ctx){ return clone25(MIG36); });
+saveRegister96("hand49", "core/features(r49)", function(ctx){ return clone25(HAND49); });
+saveRegister96("ord50", "core/features(r50)", function(ctx){ return clone25(ORD50); });
+saveRegister96("oee52", "core/features(r52)", function(ctx){ return clone25(OEE52); });
+saveRegister96("shift53", "core/features(r53)", function(ctx){ return (typeof SHIFT53 !== "undefined") ? clone25(SHIFT53) : null; });
+saveRegister96("slot53", "core/features(r53)", function(ctx){ return (typeof SLOT53 !== "undefined") ? clone25(SLOT53) : null; });
+saveRegister96("cover54", "core/features(r54)", function(ctx){ return (typeof COVER54 !== "undefined") ? clone25(COVER54) : null; });
+saveRegister96("fc55", "core/features(r55)", function(ctx){ return (typeof FC55 !== "undefined") ? clone25(FC55) : null; });
+saveRegister96("uc55", "core/features(r55)", function(ctx){ return (typeof UC55 !== "undefined") ? clone25(UC55) : null; });
+saveRegister96("alm56", "core/features(r56)", function(ctx){ return (typeof ALM56 !== "undefined") ? clone25(ALM56) : null; });
+saveRegister96("ev56", "core/features(r56)", function(ctx){ return (typeof EV56 !== "undefined") ? clone25(EV56) : null; });
+saveRegister96("ord63", "core/features(r63)", function(ctx){ return (typeof ORD63 !== "undefined") ? clone25({ settled: ORD63.settled }) : null; });
+saveRegister96("co64", "core/features(r64)", function(ctx){ return (typeof CO64 !== "undefined") ? clone25({ events: CO64.events }) : null; });
+saveRegister96("chal64", "core/features(r64)", function(ctx){ return (typeof CHAL64 !== "undefined") ? clone25(CHAL64) : null; });
+saveRegister96("chal75", "core/features(r75)", function(ctx){ return (typeof CHAL75 !== "undefined") ? clone25(CHAL75) : null; });
+saveRegister96("chal85", "core/features(r85)", function(ctx){ return (typeof CHAL85 !== "undefined") ? clone25(CHAL85) : null; });
+saveRegister96("bn66", "core/features(r66)", function(ctx){ return (typeof BN66 !== "undefined" && BN66.cum) ? clone25({ cum: BN66.cum, dayBase: BN66.dayBase, dayElapsed: BN66.dayElapsed, lowCum: BN66.lowCum, lowBase: BN66.lowBase }) : null; });
+saveRegister96("lu67", "core/features(r67)", function(ctx){ return (typeof LU67 !== "undefined") ? clone25({ veh: LU67.veh, dayBase: LU67.dayBase, dayElapsed: LU67.dayElapsed, palBusy: LU67.palBusy, palBase: LU67.palBase, palTasks: LU67.palTasks, palTasksBase: LU67.palTasksBase, events: LU67.events, seq: LU67.seq }) : null; });
+saveRegister96("fn68", "core/features(r68)", function(ctx){ return (typeof FN68 !== "undefined") ? clone25({ recs: FN68.recs, seq: FN68.seq, curSeq: FN68.curSeq }) : null; });
+saveRegister96("tk73", "core/features(r73)", function(ctx){ return (typeof TK73 !== "undefined" && TK73) ? clone25({ sinceMin: TK73.sinceMin, tankEv: TK73.tankEv, tankSeed: TK73.tankSeed, tankOcc: TK73.tankOcc, stationEv: TK73.stationEv, blendEvts: TK73.blendEvts, blendOpen: TK73.blendOpen }) : null; });
+saveRegister96("fca70", "core/features(r70)", function(ctx){ return (typeof FCA70 !== "undefined") ? clone25({ snaps: FCA70.snaps, rows: FCA70.rows, lastDay: FCA70.lastDay }) : null; });
+saveRegister96("scen78", "core/features(r78)", function(ctx){ return (typeof SCEN78 !== "undefined") ? clone25(SCEN78) : null   /* R78：剧本元状态（剧本名/封选标/开局时刻，纯数据；物理增量随 S/ORDERQ/RAW/MARKET/HEALTH/SPARES 各自既有字段往返，旧存档无此字段按标准局） */; });
 function saveCapture(){
   var carried = [];
   if(typeof D !== "undefined" && D.agvs) D.agvs.forEach(function(a){
@@ -58,65 +143,10 @@ function saveCapture(){
     if(f.role === "dock" && f.carryPallet) carried.push({ kind: "fork", pallet: pick25(f.carryPallet, ["seq", "productId", "batchKey"]) });
   });
   var sCopy = Object.assign({}, S, { selected: null });
-  return {
-    productId: product.id,
-    S: sCopy,
-    ledger: ledger,
-    orderq: ORDERQ, ordersDone: ORDERS_DONE, waves: WAVES, coStats: CO_STATS,
-    qc: QC, eco: ECO, spares: SPARES, faultlog: FAULTLOG, market: MARKET, sat: SAT, audit17: AUDIT17, veh: VEH,
-    ship: SHIP, aseptic: (function(){ ASEPTIC.feed36 = ASEPTIC_FEED36; return ASEPTIC; })(), raw: RAW, sterFeed: STER_FEED, sterDyn: STER_DYN, bp: BP, pal: PAL,   /* R36：aseptic 随档带罐群认领（tanks36，ASEPTIC 同步维护）+ 各产品最新灭菌批次指针 feed36 */
-    wh: pick25(WH, ["inCases", "outCases", "stockCases", "producedCases", "head", "sinceProduce"]),
-    stations: stations.map(function(st){ return pick25(st, ["queue", "done", "faults", "faultLeft", "maintLeft", "lastMove", "lastCap", "lastDt", "cipLeft", "sinceCip"]); }),
-    lines: lines.map(function(l){ return pick25(l, ["on", "queue", "capQ", "done", "faults", "faultLeft", "maintLeft", "lastMove", "pid", "coLeft", "coTo", "drainTo"]); }),   /* R36：本线产品与单独换型状态随档往返 */
-    health: HEALTH.map(function(e){ return { name: e.name, health: e.health, warned: e.warned, runMin: e.runMin || 0, lastMaintMin: (e.lastMaintMin === undefined ? null : e.lastMaintMin), lastRepairMin: (e.lastRepairMin === undefined ? null : e.lastRepairMin), plannedMin: (e.plannedMin === undefined ? null : e.plannedMin), bornMin: (e.bornMin === undefined ? null : e.bornMin) }; }),   /* R54：运行时长/上次保养维修/计划标记/建账时刻随档往返（旧存档无此字段按缺省） */
-    pm: PM,
-    trace: { epoch: TRACE.epoch, records: TRACE.records, yieldByKey: TRACE.yieldByKey, lastQcSamples: TRACE.lastQcSamples, qcTimes: TRACE.qcTimes },   /* R34：qcTimes 抽检时刻表随档（自检应检分母不丢） */
-    slots: SLOTS.map(function(s){ return pick25(s, ["taken", "reserved", "seq", "productId", "batchKey", "inAtMin", "quar"]); }),   /* R33：quar = 召回隔离标记（批次键或 null） */
-    logi: { nextSeq: LOGI.nextSeq, stage: LOGI.stage, handover: LOGI.handover },
-    carried: carried,
-    dayrep: { base: DAYREP.base, history: DAYREP.history },
-    alertc: { items: ALERTC.items, day: ALERTC.day, history: ALERTC.history },
-    down23: DOWN23, tgt23: TGT23, age: AGE,
-    exp: pick25(EXP, ["done", "building", "spent", "builds"]),
-    exp4: pick25(EXP4, ["built", "building", "spent"]),
-    palup: clone25(PALUP),
-    ster2: clone25(STER2),   /* R37：第二灭菌链（建成/施工/CIP 独立周期）随档往返 */
-    sterq37: { segs: clone25(STER37.segs), doneSegs: clone25(STER37.doneSegs), jumps: clone25(STER37.jumps) },   /* R37：灭菌队列段与插队留痕随档往返（open 段引用在恢复点重建） */
-    sched38: { preset: SCHED38.preset.slice() },   /* R38：排产建议预置选品（纯选择状态；旧存档无此字段时保持当前态） */
-    promo: PROMO,
-    stress: pick25(STRESS, ["records", "rawCutUntil", "surgeUntil", "powerLeft"]),
-    staff: STAFF, shiftTotals: SHIFT.totals,
-    palRate: CONFIG.r14.rateCasesPerMin,
-    esg: ESG, mix: { defaultPid: MIX.defaultPid }, mixstat: MIXSTAT,   /* R26：废水子账 + 组合建议默认与分产品结算统计 */
-    cash29: clone25(CASH),   /* R29：现金/贷款状态（贷款为纯数据；余额是派生值，恢复后按公式与未偿自动一致；旧存档无此字段时保持重置态） */
-    tasks30: clone25(TASKS30),   /* R30：新手任务进度与隐藏偏好（纯数据；旧存档无此字段时保持当前态） */
-    chal32: clone25(CHAL32),   /* R32：经营挑战进度/隐藏/满产计时（纯数据；旧存档无此字段时保持当前态） */
-    recall33: clone25(RECALL),   /* R33：召回事件/隔离封存（纯数据；旧存档无此字段时保持当前态——隔离标记在 slots.quar 里随货位走） */
-    raw34: { lots: clone25(RAWLOTS34), rec: clone25(RAWREC34), audit: { atMin: TRACEAUDIT34.atMin, ok: TRACEAUDIT34.ok } },   /* R34：原料批账/原料召回/冻结/自检结论随档往返（旧存档无此字段时保持当前态、批账由 resync 收敛） */
-    sup35: clone25(SUP35),   /* R35：供应商选择与实测台账随档往返（纯数据；旧存档无此字段时保持当前态；RAW 本单字段随 raw 整体进档） */
-    mig36: clone25(MIG36),   /* R36：双线迁移退款留痕随档往返（旧档无此字段时保持当前态） */
-    hand49: clone25(HAND49),   /* R49：班次交接记录与接班确认状态随档往返（纯数据；旧存档无此字段时保持当前态） */
-    ord50: clone25(ORD50),   /* R50：迟交率计数随档往返（纯数据；旧存档无此字段时保持当前态） */
-    oee52: clone25(OEE52),   /* R52：双线 OEE 子账（累计/当日基线/逐日落账）随档往返（纯数据；旧存档无此字段时保持当前态） */
-    shift53: (typeof SHIFT53 !== "undefined") ? clone25(SHIFT53) : null,   /* R53：班次绩效快照链+历史随档往返（纯数据；旧存档无此字段时以当前累计为基线重新起算，见 saveRestore） */
-    slot53: (typeof SLOT53 !== "undefined") ? clone25(SLOT53) : null,   /* R53：库位周转流水与聚合随档往返（纯数据；旧存档无此字段时保持当前态） */
-    cover54: (typeof COVER54 !== "undefined") ? clone25(COVER54) : null,   /* R54：覆盖天数滚动消耗累计与采样环随档往返（纯数据；旧存档无此字段时保持当前态重新积累） */
-    fc55: (typeof FC55 !== "undefined") ? clone25(FC55) : null,   /* R55：到达台账（逐日逐产品单数/瓶数）随档往返（纯数据；旧存档无此字段时保持当前态重新积累） */
-    uc55: (typeof UC55 !== "undefined") ? clone25(UC55) : null,   /* R55：单瓶成本 dayBase/baseLedger/hist 随档往返（纯数据；旧存档无此字段时保持当前态） */
-    alm56: (typeof ALM56 !== "undefined") ? clone25(ALM56) : null,   /* R56：分级报警状态（在册项/活跃集/已恢复留痕）随档往返（纯数据；旧存档无此字段时保持当前态） */
-    ev56: (typeof EV56 !== "undefined") ? clone25(EV56) : null,   /* R56：事件流（回放时间轴源数据）随档往返（纯数据；旧存档无此字段时保持当前态） */
-    ord63: (typeof ORD63 !== "undefined") ? clone25({ settled: ORD63.settled }) : null,   /* R63：订单结算台账随档往返（纯数据；旧存档无此字段时保持当前态重新积累；窗口选择为呈现状态不入档） */
-    co64: (typeof CO64 !== "undefined") ? clone25({ events: CO64.events }) : null,   /* R64：换型事件流随档往返（纯数据；旧存档无此字段时保持当前态重新积累） */
-    chal64: (typeof CHAL64 !== "undefined") ? clone25(CHAL64) : null,   /* R64：挑战第三季进度（完成态/班次快照/报警连续计数/覆盖留痕，纯数据；旧存档无此字段时保持当前态） */
-    chal75: (typeof CHAL75 !== "undefined") ? clone25(CHAL75) : null,   /* R75：挑战第四季进度（完成态/月度与供应商与罐组结算留痕/预测进步基线窗口，纯数据；旧存档无此字段时保持当前态） */
-    chal85: (typeof CHAL85 !== "undefined") ? clone25(CHAL85) : null,   /* R85：挑战第五季进度（完成态/四卡判定留痕，纯数据；旧存档无此字段时保持当前态） */
-    bn66: (typeof BN66 !== "undefined" && BN66.cum) ? clone25({ cum: BN66.cum, dayBase: BN66.dayBase, dayElapsed: BN66.dayElapsed, lowCum: BN66.lowCum, lowBase: BN66.lowBase }) : null,   /* R66：瓶颈雷达忙时账（累计/当日基线/窗口时长/低液位累计，纯数据；旧存档无此字段时保持当前态重新积累） */
-    lu67: (typeof LU67 !== "undefined") ? clone25({ veh: LU67.veh, dayBase: LU67.dayBase, dayElapsed: LU67.dayElapsed, palBusy: LU67.palBusy, palBase: LU67.palBase, palTasks: LU67.palTasks, palTasksBase: LU67.palTasksBase, events: LU67.events, seq: LU67.seq }) : null,   /* R67：物流忙时账（逐台累计/当日基线/窗口时长/码垛忙时与任务/事件流，纯数据；旧存档无此字段时保持当前态重新积累） */
-    fn68: (typeof FN68 !== "undefined") ? clone25({ recs: FN68.recs, seq: FN68.seq, curSeq: FN68.curSeq }) : null,   /* R68：履约漏斗台账（逐单四段时刻/迟交标/撤销标，纯数据；旧存档无此字段时保持当前态重新积累） */
-    tk73: (typeof TK73 !== "undefined" && TK73) ? clone25({ sinceMin: TK73.sinceMin, tankEv: TK73.tankEv, tankSeed: TK73.tankSeed, tankOcc: TK73.tankOcc, stationEv: TK73.stationEv, blendEvts: TK73.blendEvts, blendOpen: TK73.blendOpen }) : null,   /* R73：罐组运营台账（罐级事件流/种子/占用迟滞态/站级事件/调配配对区间，纯数据；旧存档无此字段时以恢复后罐态重新建账积累） */
-    fca70: (typeof FCA70 !== "undefined") ? clone25({ snaps: FCA70.snaps, rows: FCA70.rows, lastDay: FCA70.lastDay }) : null,   /* R70：预测精度台账（留存快照/已落账精度行/日界标，纯数据；旧存档无此字段时保持当前态重新积累） */
-    scen78: (typeof SCEN78 !== "undefined") ? clone25(SCEN78) : null   /* R78：剧本元状态（剧本名/封选标/开局时刻，纯数据；物理增量随 S/ORDERQ/RAW/MARKET/HEALTH/SPARES 各自既有字段往返，旧存档无此字段按标准局） */
-  };
+  var payload = {};
+  var ctx = { carried: carried, sCopy: sCopy };
+  SAVE_CAPTURE_REGISTRY96.forEach(function(e){ payload[e[0]] = e[2](ctx); });
+  return payload;
 }
 function saveBuildEnvelope(){
   var payload = JSON.parse(saveStringify(saveCapture()));   /* 先落成纯数据（产品引用已换 id 标记），校验和与导出文件同口径 */

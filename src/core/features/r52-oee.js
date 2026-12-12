@@ -10,20 +10,7 @@
  * __r52Probe.ecoVerdictRun()：B 项定案复核——carbonAudit（R47 净口径重算）
  *   + 更新后 ecoCarbonRun（固定 1×、净口径判定、毛口径对照、段前相位对齐）。
  * __r52Check() = R51 全家桶 + r52 读数与断言。 */
-function renderOee52(){
-  var grid = document.getElementById("oee52Grid"); if(!grid) return;
-  function pct(x){ return x === null ? "—" : (x * 100).toFixed(1) + "%"; }
-  function cells(win, label){
-    var a = oee52Agg(win);
-    return lines.map(function(l, i){
-      var c = a.sums[i], r = oee52Rates(c);
-      return "<div class=\"dcell\"><div class=\"l\">" + l.name + "（" + lineProd36(l).name + "）· " + label + (win === "week" ? " · 覆盖 " + a.days + " 天" : "") + "</div>"
-        + "<div class=\"v mono\" style=\"font-size:13px\">OEE " + pct(r.oee) + " ＝ 可用 " + pct(r.avail) + " × 性能 " + pct(r.perf) + " × 合格 " + pct(r.qual) + "</div>"
-        + "<div class=\"v mono\" style=\"font-size:11.5px;line-height:1.55;font-weight:500\">计划 " + fmt(Math.round(c.plan)) + " 分 − 故障 " + c.fault.toFixed(1) + " / 保养 " + c.maint.toFixed(1) + " / 换型 " + c.co.toFixed(1) + " / 停电 " + c.outage.toFixed(1) + " 分<br>产出 " + fmt(Math.round(c.act)) + " / 理论 " + fmt(Math.round(c.theo)) + " 瓶 · 良品 " + fmt(Math.round(c.good)) + " 瓶</div></div>";
-    }).join("");
-  }
-  grid.innerHTML = cells("day", "当日") + cells("week", "近 7 日");
-}
+/* R96 节内分层：renderOee52 已摘至 src/ui/features/r52-oee-render.js（函数体逐字，调用点不动）。 */
 window.__r52 = function(){
   function pub(win){
     var a = oee52Agg(win);

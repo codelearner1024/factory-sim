@@ -1,4 +1,8 @@
 "use strict";
+/* R96 · state 清单化（Phase 2，只加注释不改代码）：本模块归属 core/state，
+ * 状态变量：ASEPTIC / STER_FEED / ASEPTIC_TANKS36 / ASEPTIC_FEED36 / MIG36；
+ * 同居函数（随状态节走、未拆）：tankCap36 / tanksReset36 / asepticSync36 / asepticOf36 / asepticRoom36 / asepticAdd36 / asepticSterIn36 / tankAudit36 / asepticFrac / asepticPerTankFrac / sterBatchInfo。
+ * 初始化顺序与变量名逐字未动；存档捕获登记见 platform/save.js 的 SAVE_CAPTURE_REGISTRY96。 */
 /* ================= [M1] R1 · 无菌库存 ASEPTIC + 杀菌在制批次 STER_FEED =================
  * ASEPTIC.stock（瓶当量）是杀菌→灌装之间唯一的物料库存：杀菌处理往里加、灌装拉料往外扣，
  * 渲染层液位与信息卡只读它，禁止在别处另存一份「无菌量」。换产时随清线一并报废（见 startChangeover），

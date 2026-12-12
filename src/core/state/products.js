@@ -1,4 +1,8 @@
 "use strict";
+/* R96 · state 清单化（Phase 2，只加注释不改代码）：本模块归属 core/state，
+ * 状态变量：PRODUCTS / product；
+ * 同居函数（随状态节走、未拆）：recipeOf / activeStages / stageDuration / sterProcOf。
+ * 初始化顺序与变量名逐字未动；存档捕获登记见 platform/save.js 的 SAVE_CAPTURE_REGISTRY96。 */
 /* ================= [M1] 仿真内核 · 产品目录 =================
  * blendFactor/fillFactor：同一设备跑不同产品的工艺系数（碳酸灌装慢、矿泉水快）；
  * price/cost/quality 进入分产品账本，换产后互不追溯（见 ledger）。 */

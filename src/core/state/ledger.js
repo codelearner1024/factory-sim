@@ -1,4 +1,8 @@
 "use strict";
+/* R96 · state 清单化（Phase 2，只加注释不改代码）：本模块归属 core/state，
+ * 状态变量：ledger；
+ * 同居函数（随状态节走、未拆）：curL / touTierAt / touPriceAt / ledgerPowerCost / totalPowerCostYuan / totalRecallLoss / utilCost / ledgerCost / totalFine / totalSpareCost / chargeUtilities / ledgerProfit / totalProfit / totalRevenue50。
+ * 初始化顺序与变量名逐字未动；存档捕获登记见 platform/save.js 的 SAVE_CAPTURE_REGISTRY96。 */
 /* ================= [M1] 仿真内核 · 分产品账本 ledger =================
  * 为什么分开记：换产后新产品价格不得追溯重算旧产量，故每个产品独立累计
  * finished/revenue/varCost/水电蒸汽三项用量（waterM3/powerKwh/steamKg）/fixedCost/coCost，

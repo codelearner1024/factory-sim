@@ -1,4 +1,8 @@
 "use strict";
+/* R96 · state 清单化（Phase 2，只加注释不改代码）：本模块归属 core/state，
+ * 状态变量：TRACE；
+ * 同居函数（随状态节走、未拆）：traceKey / traceFeedKey / traceCurrentKey / traceEnsure / traceOnDischarge / traceAttribute / traceTickQC / tracePalletEntry / traceOnPallet / traceOnSlot / traceOnShip / traceReset。
+ * 初始化顺序与变量名逐字未动；存档捕获登记见 platform/save.js 的 SAVE_CAPTURE_REGISTRY96。 */
 /* ================= [M1] R15 · 批次追溯谱系 TRACE =================
  * 一批一卡：记录在真实事件点由状态机亲手写下，不事后编造——
  *  开批：traceEnsure（首次被任一事件引用时建卡：配方快照 + 原料批号 = 开批时罐区

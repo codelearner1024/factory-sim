@@ -79,19 +79,6 @@ function advanceOrderQueue(){
   }
   renderOrderQueue();
 }
-function renderOrderQueue(){
-  var el = $("orderQueueList");
-  if(!el) return;
-  if(!ORDERQ.length){ el.innerHTML = '<div class="qempty">队列为空 · 当前只有正在执行的这一单</div>'; return; }
-  var html = "";
-  ORDERQ.forEach(function(q, i){
-    var p = prodById(q.pid);
-    var left = Math.round(q.dueMin - S.simMin);
-    var dueTxt = left >= 0 ? "交期 "+fmtSimClock(q.dueMin)+" · 剩 "+left+" 分" : "已逾期 "+Math.abs(left)+" 分";
-    var dueCls = left < 0 ? " over" : (left < CONFIG.r12.dueWarnMinutes ? " warn" : "");   /* R12：剩余交期不足变黄预警、逾期变红 */
-    html += '<div class="qrow"><span class="dot" style="background:'+p.color+'"></span><span>第 '+(i+1)+' 单 · '+p.name+'</span><span class="qmeta">目标 '+fmt(q.target)+' 瓶</span><span class="qdue'+dueCls+'">'+dueTxt+'</span><button class="qx" data-qi="'+i+'" title="撤销这单排队" aria-label="撤销排队">✕</button></div>';
-  });
-  el.innerHTML = html;
-}
+/* R96 节内分层：renderOrderQueue 已摘至 src/ui/features/smed-render.js（函数体逐字，调用点不动）。 */
 window.__orderQueue = function(){ return ORDERQ.slice(); };
 window.__qcState = function(){ return { samples:QC.samples, fails:QC.fails, marginals:QC.marginals, penalty:QC.penalty, penaltyLeft:QC.penaltyLeft, effQuality:effQuality() }; };

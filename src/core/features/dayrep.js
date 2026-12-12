@@ -114,12 +114,5 @@ function dayrepSummaryLine(d){
     + " · 告警处置（当日）：" + alertDayText24()   /* R24：归档摘要带当日告警处置（翻页清零前取行，顺序同班次小计口径） */
     + " · 最老在库 " + ageOldestText();   /* R20：归档行带最老批次库龄 */
 }
-function renderDayHistory(){
-  var el = $("dayHistory");
-  if(!el) return;
-  if(!DAYREP.history.length){ el.innerHTML = '<div class="qempty">暂无归档 · 点「新的一天」把当前生产日存为一行摘要（最多留 30 行）</div>'; return; }
-  el.innerHTML = DAYREP.history.map(function(h, i){
-    return '<div class="qrow"><span>📅</span><span>第 ' + (DAYREP.history.length - i) + ' 日（归档于 ' + h.at + '）</span><span class="qmeta">' + h.line + '</span></div>';
-  }).join("");
-}
+/* R96 节内分层：renderDayHistory 已摘至 src/ui/features/dayrep-render.js（函数体逐字，调用点不动）。 */
 window.__dayrep = function(){ return { delta: dayrepDelta(), history: DAYREP.history.slice(), coStats: { immediate: CO_STATS.immediate, drained: CO_STATS.drained }, waves: WAVES }; };

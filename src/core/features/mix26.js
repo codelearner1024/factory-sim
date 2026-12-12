@@ -50,17 +50,7 @@ function mixSuggest(){
   return { ok: true, pid: best.pid, name: best.name, days: days.length, score: Math.round(best.score * 100) / 100, rows: rows,
            text: "建议下一阶段主推「" + best.name + "」：" + facts.join(" · ") + "。点「采纳」只把它设为下一次手动下单的默认产品。" };
 }
-function renderMix(){
-  var t = $("mixText"); if(!t) return;
-  var s = mixSuggest();
-  if(MIX.defaultPid) t.textContent = "已采纳：下一次手动下单默认「" + prodNameOf(MIX.defaultPid) + "」（入队后自动恢复当前产品）。当前建议：" + s.text;
-  else t.textContent = s.text;
-  t.className = "supply-alert " + (s.ok ? "ok" : "warn");
-  var b = $("mixAdoptBtn");
-  if(b){ var already = s.ok && MIX.defaultPid === s.pid; b.disabled = !s.ok || already; b.textContent = already ? "已采纳（下一次手动下单默认）" : "采纳建议（设为下一次手动下单默认）"; }
-  var eb = $("enqueueBtn");
-  if(eb) eb.textContent = MIX.defaultPid ? "＋ 把『" + prodNameOf(MIX.defaultPid) + "』（组合建议默认）+ 目标加入订单队列" : "＋ 把当前产品 + 目标加入订单队列";
-}
+/* R96 节内分层：renderMix 已摘至 src/ui/features/mix26-render.js（函数体逐字，调用点不动）。 */
 $("mixAdoptBtn").addEventListener("click", function(){
   var s = mixSuggest();
   if(!s.ok) return;

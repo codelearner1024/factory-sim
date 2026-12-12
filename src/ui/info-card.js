@@ -192,10 +192,10 @@ function pickAt(cx, cy){
     if(ph15.length && ph15[0].instanceId != null && D.whRenderSlots[ph15[0].instanceId]){
       S.selected = { kind: "slot", slot: D.whRenderSlots[ph15[0].instanceId] };
       renderInfo();
-      return;
+      return true;   /* R96 面板关闭修复：pickAt 返回是否命中，供点外关闭判定（命中=切换面板不关） */
     }
   }
-  if(typeof doorPick45 === "function" && doorPick45(mouse)) return;   /* R45：可开合门扇优先拾取（命中即开合） */
+  if(typeof doorPick45 === "function" && doorPick45(mouse)) return true;   /* R96 面板关闭修复：同上 */   /* R45：可开合门扇优先拾取（命中即开合） */
   raycaster.setFromCamera(mouse, camera);
   var hits = raycaster.intersectObjects(clickables, false);
   if(hits.length){
@@ -203,7 +203,9 @@ function pickAt(cx, cy){
     for(var hi=0; hi<hits.length; hi++){ if(hits[hi].object.userData.sel && hits[hi].object.userData.sel.kind === "blendTank"){ btHit = hits[hi]; break; } }
     S.selected = (btHit || hits[0]).object.userData.sel;
     renderInfo();
+    return true;   /* R96 面板关闭修复：同上 */
   }
+  return false;
 }
 function repairStation(st){
   if(st.faultLeft>0){ st.faultLeft=0; faultCleared(st); S.fixedCost+=CONFIG.repairFee; curL().fixedCost+=CONFIG.repairFee; log("维修队抢修完成：「"+st.name+"」恢复运行（维修费 ¥"+CONFIG.repairFee+" 已计入当前产品成本）。","good"); }   /* R12：抢修同样记 MTTR */
@@ -504,6 +506,26 @@ function renderInfo(){
   card.classList.add("show");
 }
 $("infoClose").addEventListener("click", function(){ S.selected = null; renderInfo(); });
+/* R96 面板关闭修复（用户实测「挡住了，关不掉」）：点面板外区域关闭。
+ * tap 判定（位移 <8px 且 <600ms）防拖拽转视角/滚动误关；面板内点击与滚动不关；
+ * 画布上的 tap 由 camera-tour endPointer 走 pickAt 命中判定（点中设备=切换、点空=关闭），
+ * 这里只处理非画布目标（顶栏/按钮/空白 chrome），避免与 pickAt 重复判定。 */
+var infoTap96 = null;
+document.addEventListener("pointerdown", function(e){
+  infoTap96 = { x: e.clientX, y: e.clientY, t: performance.now() };
+}, true);
+document.addEventListener("pointerup", function(e){
+  if(!infoTap96 || !S.selected) return;
+  var moved96 = Math.abs(e.clientX - infoTap96.x) + Math.abs(e.clientY - infoTap96.y);
+  var dt96 = performance.now() - infoTap96.t;
+  infoTap96 = null;
+  if(moved96 >= 8 || dt96 >= 600) return;
+  var card96 = $("infoCard");
+  if(!card96.classList.contains("show")) return;
+  if(card96.contains(e.target)) return;
+  if(e.target && e.target.tagName === "CANVAS") return;
+  S.selected = null; renderInfo();
+}, true);
 $("infoCard").addEventListener("pointerenter", function(){ infoHover = true; });
 $("infoCard").addEventListener("pointerleave", function(){ infoHover = false; });
 

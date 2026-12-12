@@ -44,36 +44,7 @@ function trendSummary(){
   s.avgOee = s.oeeN ? s.oeeSum / s.oeeN : null;
   return s;
 }
-function renderTrend(){
-  var sumEl = $("trendSummary"); if(!sumEl) return;
-  document.querySelectorAll(".trend-btn").forEach(function(b){ b.classList.toggle("on", b.dataset.trend === TREND.metric); });
-  var es = DAYREP.history.filter(function(h){ return !!h.data; });
-  var oldN = DAYREP.history.length - es.length;
-  var m = TREND_METRICS[TREND.metric];
-  var line = $("trendLine"), area = $("trendArea"), dot = $("trendDot"), mx = $("trendMax");
-  var pts = es.slice().reverse().map(function(h){ return h.data[TREND.metric]; });
-  if(!pts.length){
-    if(line) line.setAttribute("d", ""); if(area) area.setAttribute("d", ""); if(dot) dot.setAttribute("cx", -10);
-    if(mx) mx.textContent = "峰值 — · 暂无带数据的归档";
-  } else {
-    var vals = pts.map(function(v){ return v == null ? 0 : v; });
-    var max = Math.max.apply(null, vals), min = Math.min.apply(null, vals.concat([0]));
-    if(max <= min) max = min + 1;
-    var W = 640, H = 150, pad = 12;
-    var coords = pts.map(function(v, i){
-      var x = pts.length === 1 ? W / 2 : pad + (W - 2 * pad) * (i / (pts.length - 1));
-      var y = H - pad - (H - 2 * pad) * (((v == null ? min : v) - min) / (max - min));
-      return [x, y];
-    });
-    var dstr = coords.map(function(p, i){ return (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ");
-    if(line) line.setAttribute("d", dstr);
-    if(area) area.setAttribute("d", dstr + " L" + coords[coords.length - 1][0].toFixed(1) + "," + (H - pad) + " L" + coords[0][0].toFixed(1) + "," + (H - pad) + " Z");
-    if(dot){ dot.setAttribute("cx", coords[coords.length - 1][0]); dot.setAttribute("cy", coords[coords.length - 1][1]); }
-    if(mx) mx.textContent = m.label + " 峰值 " + m.fmt(max) + " · 共 " + es.length + " 天归档" + (oldN ? "（另有 " + oldN + " 条旧格式归档无结构化数据）" : "");
-  }
-  var s = trendSummary();
-  sumEl.textContent = s ? ("近 " + s.days + " 天汇总：总产量 " + fmt(s.finished) + " 瓶 · 总利润 " + fmtMoney(s.profit) + " · 平均 OEE " + (s.avgOee == null ? "—" : Math.round(s.avgOee * 100) + "%") + " · 罚金合计 " + fmtMoney(s.fine) + " · 采购合计 " + fmtMoney(s.buySpent)) : "尚无归档 · 点「新的一天」归档后出趋势";
-}
+/* R96 节内分层：renderTrend 已摘至 src/ui/features/trend23-render.js（函数体逐字，调用点不动）。 */
 /* R23 控件绑定（调度台第 4 条线钮 + 确认弹窗 + 趋势指标切换） */
 $("line4Btn").addEventListener("click", function(){ openLine4Confirm(); });
 $("line4Confirm").addEventListener("click", function(){ startLine4Build(); });
