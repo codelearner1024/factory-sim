@@ -322,6 +322,7 @@ var PROBE_REGISTRY96 = {
   "__vehComp": "src/core/kernel/veh-sat.js",
   "__r97": "src/render/zone97.js",
   "__r97Probe": "src/render/zone97.js",
+  "__r98Nav": "src/ui/zone98-nav.js",
   "__whCheck": "src/core/features/r53-shift-slot.js"
 };
 window.__probeRegistry96 = function(){ return PROBE_REGISTRY96; };

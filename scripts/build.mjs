@@ -161,6 +161,7 @@ const PARTS = [
   ["src/ui/kpi-render.js", "js"],
   ["src/render/scene-registry.js", "js"],
   ["src/render/zone97.js", "js"],
+  ["src/ui/zone98-nav.js", "js"],
   ["src/render/build-realism42.js", "js"],
   ["src/render/build-realism43.js", "js"],
   ["src/render/build-realism44.js", "js"],

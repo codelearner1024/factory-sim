@@ -433,6 +433,17 @@ body.big-mode .topbar,body.big-mode .kpi-strip,body.big-mode .dispatch,body.big-
   #fpsBtn{display:none}
   .clock span{display:none}
 }
+/* R98 分区导航：总览区标签（DOM 投影，零 DrawCall）+ 区内返回总览（热区 ≥44px） */
+.zone-labels98{position:fixed;inset:0;z-index:14;pointer-events:none;opacity:0;transition:opacity .35s ease}
+.zone-labels98.show{opacity:1}
+.zone-label98{position:absolute;left:0;top:0;pointer-events:auto;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--glass-line);background:rgba(10,16,13,.78);color:var(--ink);font-size:12.5px;font-weight:700;letter-spacing:.02em;box-shadow:0 3px 14px rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);white-space:nowrap;touch-action:manipulation}
+.zone-label98:hover{border-color:var(--accent);background:rgba(13,26,20,.92)}
+.zone-label98::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:14px;background:rgba(232,239,236,.55)}
+.zone-dot98{width:9px;height:9px;border-radius:50%;background:#8b9a92;flex:0 0 auto;box-shadow:0 0 0 2px rgba(255,255,255,.14)}
+.zone-back98{position:fixed;left:12px;top:126px;z-index:19;display:none;align-items:center;min-height:48px;padding:10px 18px;border-radius:999px;color:var(--ink);font-size:13.5px;font-weight:800;touch-action:manipulation}
+.zone-back98.show{display:inline-flex}
+.zone-back98:hover{border-color:var(--accent)}
+@media (max-width:900px){ .zone-back98{top:104px} .zone-label98{font-size:11.5px;padding:7px 11px} }
 @media (prefers-reduced-motion: reduce){
   .drawer{transition:none}
   .control-bar,.dispatch,.panel-show{transition:none}
@@ -9611,7 +9622,10 @@ D.zone97 = (function(){
   ZONES97.forEach(function(z){ byId[z.id] = z; });
   var state = { mode:"overview", zone:null, forced:null, entries:[], dynamics:[], queue:[],
                 signature:null, proxyGroup:null, frame:0, transitions:0, lastChangeMs:0,
-                refreshes:0, builtForZone:[] };
+                refreshes:0, builtForZone:[],
+                /* R98 观感修复：每区一层真实几何合并 LOD（lod[zone]={solid,glass,level,target,tris,parts}），
+                 * 总览/远区/相邻区都画它——设备是真设备、位置是真位置，只是整区压成两枚网格。 */
+                lod:{}, lodKey:null, lodBuilds:0, lodMs:0, fadeClock:0 };
   var warmSun = new THREE.Color(0xffd9ae);
 
   function classify(x, z){
@@ -9669,90 +9683,183 @@ D.zone97 = (function(){
   function isShown(o){ return !!(o.layers.mask & 1); }
   function visibleChain(o){ var p=o; while(p){ if(!p.visible) return false; p=p.parent; } return true; }
 
-  /* ---------- 总览微缩剪影：真实设备坐标的合并 LOD，不是第二套业务状态 ---------- */
-  function mergedProxyMesh(parts, mat){
-    var geos=[], total=0;
-    parts.forEach(function(p){
-      var g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
-      g.applyMatrix4(new THREE.Matrix4().makeTranslation(p.x,p.y,p.z));
-      geos.push(g); total += g.attributes.position.count;
+  /* ---------- R98 · 真实几何合并 LOD（取代 R97 手搭稀疏剪影） ----------
+   * R97 总览「空壳发灰」的根因：手写剪影只有几十个盒子/圆柱，真设备整区被图层藏掉。
+   * R98 直接把每区已登记的真实网格烘焙合并：世界矩阵烘进几何、材质颜色（含自发光）
+   * 烘进顶点色，整区收敛为「不透明 1 枚 + 玻璃/液位 1 枚」。罐群、产线、货架、管路、
+   * 阀阵、灯具全是建场真几何，总览密度回到分区前，绘制数却只 +2/区。排除：实例化件
+   * （瓶/箱/货架存货/树/光伏——总览与相邻区直接画真身，瓶子照常跑、库存照常变）、
+   * 贴图牌面（铭牌图集 atlas 本身 1 枚真身常显）、线/点、自然不可见件（farCull 临时
+   * 剔除不算自然不可见，按收集时 vis 还原判定）。液位/转盘等原地动件在 LOD 里是建层
+   * 时刻的位姿，进区即换真身；车辆/AGV/人员走下方动态体通道，任何档位都真动。 */
+  function naturalVisible98(o){
+    var p=o.parent; while(p){ if(!p.visible) return false; p=p.parent; }
+    if(o.visible) return true;
+    var fc=D.farCull||[];   /* farCull 远距临时剔除：自然可见性以收集时 vis 为准 */
+    for(var i=0;i<fc.length;i++) if(fc[i].m===o) return !!fc[i].vis;
+    return false;
+  }
+  function lodColor98(mat,out){
+    out.setRGB(0.7,0.72,0.74);
+    if(mat && mat.color) out.copy(mat.color);
+    if(mat && mat.emissive) out.r+=mat.emissive.r*(mat.emissiveIntensity||0),
+      out.g+=mat.emissive.g*(mat.emissiveIntensity||0), out.b+=mat.emissive.b*(mat.emissiveIntensity||0);
+    /* R98：LOD 色略压暗提饱和——真身多为浅钢/白机身，远景同色会与浅色地面糊成一片（发灰感来源之一） */
+    var avg=(out.r+out.g+out.b)/3;
+    out.r=Math.max(0,Math.min(1,(avg+(out.r-avg)*1.3)*0.9));
+    out.g=Math.max(0,Math.min(1,(avg+(out.g-avg)*1.3)*0.9));
+    out.b=Math.max(0,Math.min(1,(avg+(out.b-avg)*1.3)*0.9));
+    return out;
+  }
+  function mergeLodMesh98(list, glass){
+    var parts=[], total=0, col=new THREE.Color();
+    list.forEach(function(o){
+      var g=null;
+      try { g=o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); } catch(e){ return; }
+      if(!g.attributes.position || !g.attributes.normal){ g.dispose(); return; }
+      g.applyMatrix4(o.matrixWorld);
+      parts.push({ g:g, c:lodColor98(o.material,new THREE.Color()) });
+      total+=g.attributes.position.count;
     });
-    var pos=new Float32Array(total*3), nor=new Float32Array(total*3), off=0;
-    geos.forEach(function(g){
-      pos.set(g.attributes.position.array,off*3); nor.set(g.attributes.normal.array,off*3);
-      off += g.attributes.position.count; g.dispose();
+    if(!total) return null;
+    var pos=new Float32Array(total*3), nor=new Float32Array(total*3), clr=new Float32Array(total*3), off=0;
+    parts.forEach(function(pt){
+      var n=pt.g.attributes.position.count;
+      pos.set(pt.g.attributes.position.array,off*3); nor.set(pt.g.attributes.normal.array,off*3);
+      for(var i=0;i<n;i++){ clr[(off+i)*3]=pt.c.r; clr[(off+i)*3+1]=pt.c.g; clr[(off+i)*3+2]=pt.c.b; }
+      off+=n; pt.g.dispose();
     });
     var geo=new THREE.BufferGeometry();
     geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
     geo.setAttribute("normal",new THREE.BufferAttribute(nor,3));
+    geo.setAttribute("color",new THREE.BufferAttribute(clr,3));
     geo.computeBoundingSphere();
+    var mat=glass
+      ? new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.18, metalness:0.05,
+          transparent:true, opacity:0.55, depthWrite:false, side:THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.52, metalness:0.18, side:THREE.DoubleSide });
     var mesh=new THREE.Mesh(geo,mat);
-    mesh.castShadow=true; mesh.receiveShadow=true; mesh.userData.zoneOverviewProxy97=true;
+    mesh.castShadow=!glass; mesh.receiveShadow=true;
+    mesh.userData.zoneLod98=true; mesh.userData.zoneOverviewProxy97=true;
+    mesh.userData.lodTris98=Math.round(total/3); mesh.userData.lodParts98=parts.length;
     return mesh;
   }
-  function buildOverviewProxy(){
-    if(state.proxyGroup || !scene) return;
+  function buildZoneLod98(){
+    if(!scene || !state.entries.length) return;
+    var settled=(typeof STAGE62==="undefined") || STAGE62.settled;
+    var key=state.entries.length+"|"+(settled?1:0);
+    if(state.lodKey===key) return;
+    if(state.lodKey && !settled) return;   /* 分批补建期不反复重烘；settle 后一次烘全，运行时扩建再重烘 */
+    var t0=(window.performance&&performance.now)?performance.now():0;
+    Object.keys(state.lod).forEach(function(z){
+      [state.lod[z].solid,state.lod[z].glass].forEach(function(m){
+        if(m){ scene.remove(m); m.geometry.dispose(); m.material.dispose(); } });
+    });
+    state.lod={};
+    scene.updateMatrixWorld(true);
     var buckets={};
-    function put(key, geo, x,y,z){ if(!buckets[key]) buckets[key]=[]; buckets[key].push({geo:geo,x:x,y:y,z:z}); }
-    function box(key,w,h,d,x,z,y){ put(key,new THREE.BoxGeometry(w,h,d),x,(y||0)+h/2,z); }
-    function cyl(key,r,h,x,z,y){ put(key,new THREE.CylinderGeometry(r,r,h,18),x,(y||0)+h/2,z); }
-    /* 剖切微缩底色：房间边界一眼可读，仍合并进同一批材质桶、不加绘制。 */
-    box("cold",38,0.12,72,-88,0,0.02); box("teal",38,0.12,72,-48,0,0.02);
-    box("red",28,0.12,72,-13,0,0.02); box("teal",36,0.12,72,20,0,0.02);
-    box("orange",38,0.12,72,60,0,0.02); box("blue",52,0.12,72,104,0,0.02);
-    box("dark",250,0.12,15,0,-52,0.02); box("card",120,0.12,18,38,43,0.02);
-    [-100,-88,-76].forEach(function(x){ [-16,16].forEach(function(z){ cyl("steel",5,15.5,x,z,0.3); }); });
-    [[-58,-18],[-58,18],[-34,-18],[-34,18]].forEach(function(p){ cyl("steel",3,8.6,p[0],p[1],0.25); });
-    for(var i=0;i<CONFIG.asepticCount;i++) cyl("steel",CONFIG.asepticRadius,CONFIG.asepticHeight,
-      CONFIG.layout.asepticTankX0+i*CONFIG.layout.asepticTankSpacing,CONFIG.layout.asepticTankZ,0.25);
-    box("red",19,6.2,7.5,CONFIG.layout.sterilizerSkidX,CONFIG.layout.chainZ,0);
-    box("dark",5,6.8,4.5,CONFIG.layout.preheatX,CONFIG.layout.chainZ,0);
-    box("dark",5,5.8,4.2,CONFIG.layout.coolingX,CONFIG.layout.chainZ,0);
-    LINE_Z.forEach(function(z){
-      box("dark",84,0.55,2.1,29,z,0.55);
-      box("machine",13.5,5.4,7.4,5.5,z,0); cyl("teal",4.4,0.5,5.5,z,5.4);
-      box("machine",5.6,3.6,4.6,16.5,z,0); box("machine",4.2,2.6,3.6,26,z,0);
-      box("orange",5.4,2.8,4,44,z,0); box("machine",5,3,4.2,54,z,0);
+    state.entries.forEach(function(e){
+      var o=e.o;
+      if(e.zone==="shell" || e.zone==="atlas") return;
+      if(!o.isMesh || o.isInstancedMesh || o.isLine || o.isPoints) return;
+      if(!o.geometry || !o.material || o.material.map) return;
+      if(!naturalVisible98(o)) return;
+      if(!buckets[e.zone]) buckets[e.zone]={ solid:[], glass:[] };
+      buckets[e.zone][(o.material.transparent && (o.material.opacity===undefined || o.material.opacity<0.92)) ? "glass" : "solid"].push(o);
     });
-    [[63,-22],[71,-22],[63,-10],[71,-10]].forEach(function(p){ box("orange",0.45,6,0.45,p[0],p[1],0); });
-    box("orange",8.5,0.55,0.6,67,-22,5.7); box("orange",8.5,0.55,0.6,67,-10,5.7);
-    CONFIG.layout.rackX.forEach(function(x){
-      [-1.15,1.15].forEach(function(dx){ box("blue",0.35,9,56,x+dx,0,0); });
-      [0.4,3.4,6.4,8.8].forEach(function(y){ box("orange",2.6,0.3,56,x,0,y); });
-      for(var z=-22;z<=22;z+=7.3){ box("card",2,1.7,4.8,x,z,0.7); box("card",2,1.7,4.8,x,z+2,3.7); }
+    Object.keys(buckets).forEach(function(z){
+      var solid=mergeLodMesh98(buckets[z].solid,false), glass=mergeLodMesh98(buckets[z].glass,true);
+      state.lod[z]={ solid:solid, glass:glass, level:0, target:0,
+        tris:(solid?solid.userData.lodTris98:0)+(glass?glass.userData.lodTris98:0),
+        parts:(solid?solid.userData.lodParts98:0)+(glass?glass.userData.lodParts98:0) };
+      if(solid) scene.add(solid);
+      if(glass) scene.add(glass);
     });
-    cyl("steel",3.1,7.2,-102,-54,0.25); box("blue",12,3.2,5,-86,-54,0);
-    box("orange",8,2.8,7,-61,-54,0); box("machine",18,4.8,6,-29,-54,0);
-    box("red",9,4.4,5,0,-54,0); cyl("steel",1.35,23,13,-58,0.25);
-    box("machine",24,4.6,13,36,-52,0); box("cold",36,8.6,17,82,-54,0.25);
-    box("dark",86,1.1,5.5,38,35.8,0);
-    var mats={
-      steel:new THREE.MeshStandardMaterial({color:0xb8c5cc,roughness:0.28,metalness:0.55}),
-      machine:new THREE.MeshStandardMaterial({color:0xcfd8d2,roughness:0.48,metalness:0.18}),
-      dark:new THREE.MeshStandardMaterial({color:0x46515a,roughness:0.62,metalness:0.3}),
-      teal:new THREE.MeshStandardMaterial({color:0x178a70,roughness:0.5,metalness:0.12}),
-      orange:new THREE.MeshStandardMaterial({color:0xc9661d,roughness:0.58,metalness:0.1}),
-      red:new THREE.MeshStandardMaterial({color:0xb6534a,roughness:0.58,metalness:0.15}),
-      blue:new THREE.MeshStandardMaterial({color:0x2f6394,roughness:0.55,metalness:0.2}),
-      card:new THREE.MeshStandardMaterial({color:0xb78d5d,roughness:0.9,metalness:0}),
-      cold:new THREE.MeshStandardMaterial({color:0xc7d7dc,roughness:0.5,metalness:0.12})
-    };
-    var g=new THREE.Group(); g.userData.zoneOverviewProxy97=true;
-    Object.keys(buckets).forEach(function(k){ g.add(mergedProxyMesh(buckets[k],mats[k])); });
-    scene.add(g); state.proxyGroup=g;
+    state.lodKey=key; state.lodBuilds++;
+    state.lodMs=Math.round((((window.performance&&performance.now)?performance.now():0)-t0)*10)/10;
+    syncLod98(true);
+  }
+  /* LOD 档位：总览全区 LOD；区内当前区真身、其余每区 LOD 在位（相邻/远区房间永远是满的，
+   * 不再有空洞与半截设备）。切换走 0.55 秒交叉淡化：进区时真身在 LOD 下先就位、LOD 再淡出；
+   * 离区时 LOD 淡入盖住真身撤场。immediate（探针 settle）直接落位，绘制门口径不变。 */
+  function lodTarget98(z){ return (state.mode==="overview" || z!==state.zone) ? 1 : 0; }
+  function paintLod98(L){
+    var shown=L.level>0.012;
+    if(L.solid){
+      setShown(L.solid,shown);
+      L.solid.material.opacity=L.level;
+      var tr=L.level<0.999;
+      if(L.solid.material.transparent!==tr){ L.solid.material.transparent=tr; L.solid.material.needsUpdate=true; }
+      L.solid.castShadow=L.level>0.5;
+    }
+    if(L.glass){ setShown(L.glass,shown); L.glass.material.opacity=0.55*L.level; }
+  }
+  function syncLod98(immediate){
+    Object.keys(state.lod).forEach(function(z){
+      var L=state.lod[z]; L.target=lodTarget98(z);
+      if(immediate) L.level=L.target;
+      paintLod98(L);
+    });
+  }
+  function stepLodFade98(){
+    var now=(window.performance&&performance.now)?performance.now():0;
+    var dt=state.fadeClock ? Math.min(0.12,(now-state.fadeClock)/1000) : 0.016;
+    state.fadeClock=now;
+    Object.keys(state.lod).forEach(function(z){
+      var L=state.lod[z];
+      if(L.level===L.target) return;
+      var d=dt/0.55;
+      L.level=L.target>L.level ? Math.min(L.target,L.level+d) : Math.max(L.target,L.level-d);
+      paintLod98(L);
+    });
   }
 
   /* ---------- 跨区动态体：控制器永不冻结，远处只换一枚随根移动的代理 ---------- */
   function dynamicProxy(kind){
-    var spec={
-      agv:{geo:new THREE.BoxGeometry(1.6,0.65,3),color:0x24977d,y:0.36,z:0},
-      forklift:{geo:new THREE.BoxGeometry(1.8,1.7,3.4),color:0xf0ae1d,y:0.95,z:0},
-      person:{geo:new THREE.CylinderGeometry(0.3,0.36,1.75,10),color:0x3f6fb5,y:0.9,z:0},
-      truck:{geo:new THREE.BoxGeometry(3,3.8,13.5),color:0xe8ebee,y:2.15,z:6.5},
-      tanker:{geo:new THREE.BoxGeometry(3.2,3.4,12),color:0xd7dde0,y:2,z:0}
-    }[kind];
-    var m=new THREE.Mesh(spec.geo,new THREE.MeshStandardMaterial({color:spec.color,roughness:0.55,metalness:0.15}));
-    m.position.set(0,spec.y,spec.z); m.castShadow=false; m.receiveShadow=true;
+    /* R98：远处代理从单盒升级为多件顶点色合并的一枚网格（车有驾驶室/货厢/车轮，
+     * AGV 驮托盘，人有头盔）——绘制数与 R97 相同（1 枚/台），总览里一眼认得出是什么。 */
+    var P=[];   /* [geo, hex, x,y,z, ry] */
+    function bx(w,h,d,c,x,y,z){ P.push([new THREE.BoxGeometry(w,h,d),c,x,y,z,0]); }
+    function cy(r,h,c,x,y,z,rz){ var g=new THREE.CylinderGeometry(r,r,h,12); if(rz) g.rotateZ(Math.PI/2); P.push([g,c,x,y,z,0]); }
+    if(kind==="agv"){ bx(1.5,0.5,2.6,0x1d8a6e,0,0.35,0); bx(1.3,0.16,1.3,0x2fbf8f,0,0.68,0);
+      bx(1.25,0.14,1.25,0xb08954,0,0.84,0); bx(1.1,0.8,1.1,0xc7a06b,0,1.32,0);
+      bx(0.5,0.3,0.2,0x24313a,0,0.62,1.35); }
+    else if(kind==="forklift"){ bx(1.5,0.8,2.6,0xf0ae1d,0,0.65,-0.2); bx(1.4,0.12,1.5,0x2b343a,0,2.35,-0.5);
+      [[-0.65,0.2],[0.65,0.2],[-0.65,-1.2],[0.65,-1.2]].forEach(function(q){ bx(0.1,1.3,0.1,0x2b343a,q[0],1.7,q[1]); });
+      bx(0.12,2.6,0.12,0x3a454e,-0.6,1.3,1.25); bx(0.12,2.6,0.12,0x3a454e,0.6,1.3,1.25);
+      bx(1.3,0.14,0.1,0x3a454e,0,2.55,1.25); bx(1.15,0.9,1.1,0xc7a06b,0,0.75,1.9);
+      [[-0.8,0.75],[0.8,0.75],[-0.8,-1.05],[0.8,-1.05]].forEach(function(q){ cy(0.42,0.3,0x1c2226,q[0],0.42,q[1],1); }); }
+    else if(kind==="person"){ cy(0.3,1.05,0x3f6fb5,0,0.95,0); cy(0.34,0.55,0x2c3e50,0,0.28,0);
+      var hd=new THREE.SphereGeometry(0.24,10,8); P.push([hd,0xe8c39a,0,1.72,0,0]);
+      cy(0.3,0.16,0xf2f4f5,0,1.92,0); }
+    else if(kind==="truck"){   /* 原点/朝向与 makeTruck 真身一致：车尾 z=0、驾驶室 z≈12.4 */
+      bx(3,3.3,11,0xe8ebee,0,2.9,5.5); bx(3.06,0.5,11.06,0xc2410c,0,4.6,5.5);
+      bx(2.7,2.1,2.4,0xc2410c,0,1.8,12.4); bx(2.4,0.95,0.15,0x1d2a33,0,2.15,13.62);
+      [[-1.45,2.5],[1.45,2.5],[-1.45,9],[1.45,9],[-1.45,12.6],[1.45,12.6]].forEach(function(q){ cy(0.58,0.35,0x161c20,q[0],0.58,q[1],1); }); }
+    else {   /* 原料罐车：罐体 z=-1、驾驶室 z=5.6（与真身一致） */
+      cy(1.9,10,0xc9d4da,0,3.1,-1,0); P[P.length-1][0].rotateX(Math.PI/2);
+      bx(2.4,2.2,2.6,0x2b6cb0,0,2,5.6); bx(2.2,0.9,0.15,0x1d2a33,0,2.5,6.95);
+      [[-1.1,3.9],[1.1,3.9],[-1.1,-3.4],[1.1,-3.4],[-1.1,-5.2],[1.1,-5.2]].forEach(function(q){ cy(0.62,0.4,0x161c20,q[0],0.62,q[1],1); }); }
+    var parts=[], total=0;
+    P.forEach(function(q){
+      var g=q[0].index ? q[0].toNonIndexed() : q[0];
+      g.applyMatrix4(new THREE.Matrix4().makeTranslation(q[2],q[3],q[4]));
+      parts.push({ g:g, c:new THREE.Color(q[1]) }); total+=g.attributes.position.count;
+    });
+    var pos=new Float32Array(total*3), nor=new Float32Array(total*3), clr=new Float32Array(total*3), off=0;
+    parts.forEach(function(pt){
+      var n=pt.g.attributes.position.count;
+      pos.set(pt.g.attributes.position.array,off*3); nor.set(pt.g.attributes.normal.array,off*3);
+      for(var i=0;i<n;i++){ clr[(off+i)*3]=pt.c.r; clr[(off+i)*3+1]=pt.c.g; clr[(off+i)*3+2]=pt.c.b; }
+      off+=n; pt.g.dispose();
+    });
+    var geo=new THREE.BufferGeometry();
+    geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
+    geo.setAttribute("normal",new THREE.BufferAttribute(nor,3));
+    geo.setAttribute("color",new THREE.BufferAttribute(clr,3));
+    geo.computeBoundingSphere();
+    var m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.5, metalness:0.15 }));
+    m.castShadow=false; m.receiveShadow=true;
     m.userData.zoneDynamicProxy97=true; return m;
   }
   function collectDynamics(){
@@ -9785,7 +9892,7 @@ D.zone97 = (function(){
   }
   function refresh(){
     if(!scene) return false;
-    buildOverviewProxy(); collectDynamics(); scene.updateMatrixWorld(true);
+    collectDynamics(); scene.updateMatrixWorld(true);
     state.entries=[];
     scene.traverse(function(o){
       if(!(o.isMesh||o.isLine||o.isPoints)) return;
@@ -9798,6 +9905,7 @@ D.zone97 = (function(){
     });
     state.refreshes++;
     state.signature=signature();
+    buildZoneLod98();   /* R98：登记表变了才重烘 LOD（settle 后一次烘全） */
     apply(true);
     return true;
   }
@@ -9808,14 +9916,16 @@ D.zone97 = (function(){
   }
   function adjacent(id){ return (byId[id]&&byId[id].adjacent)||[]; }
   function entryShown(e){
-    if(state.mode==="overview") return e.zone==="shell" || e.zone==="exterior";
+    /* R98 档位：总览 = 外壳 + 外围真身 + 铭牌图集 + 全区真实 LOD + 实例化真身（瓶/存货在动）；
+     * 区内 = 当前区全真身 + 相邻区实例化真身 + 其余每区 LOD 在位。R97 的「相邻核心半径
+     * 截断 + 远区整区消失」正是破相来源（半截房间/空洞），本轮整区 LOD 取代之。 */
     if(e.zone==="atlas") return true;
+    if(state.mode==="overview")
+      return e.zone==="shell" || e.zone==="exterior" || !!e.o.isInstancedMesh;
     if(e.zone==="shell") return e.core;   /* 区内只留地面/墙体/屋面/立柱等大壳体，灯面细件不陪跑 */
-    if(e.zone==="exterior") return state.zone==="exterior" || (state.zone==="dock" && e.core);
     if(e.zone===state.zone) return true;
-    if(!e.core || adjacent(state.zone).indexOf(e.zone)<0) return false;
-    var c=byId[state.zone].center;
-    return Math.hypot(e.x-c[0],e.z-c[1])<=48;   /* 相邻核心只留视野上下文半径内的主体，隔壁房间深处不陪跑 */
+    if(e.o.isInstancedMesh && adjacent(state.zone).indexOf(e.zone)>=0) return true;
+    return false;   /* 非当前区静态件由该区 LOD 整区代画 */
   }
   function apply(immediate){
     var t0=(window.performance&&performance.now)?performance.now():0;
@@ -9825,7 +9935,7 @@ D.zone97 = (function(){
       if(isShown(e.o)!==shown) state.queue.push({o:e.o,shown:shown,rank:e.zone===state.zone?0:(shown?1:2)});
     });
     state.queue.sort(function(a,b){ return a.rank-b.rank; });
-    if(state.proxyGroup) state.proxyGroup.children.forEach(function(o){ setShown(o,state.mode==="overview"); });
+    syncLod98(!!immediate);   /* R98：LOD 目标档位；非 immediate 走 step 里的交叉淡化 */
     updateDynamics(true);
     if(immediate) drainQueue(Infinity);
     state.lastChangeMs=Math.round((((window.performance&&performance.now)?performance.now():0)-t0)*10)/10;
@@ -9853,6 +9963,7 @@ D.zone97 = (function(){
     if(state.mode==="overview" || typeof STAGE62==="undefined") return;
     var next=null;
     STAGE62.items.forEach(function(i){ if(!next && !i.built && !i.post && i.zone===state.zone) next=i; });
+    if(!next) STAGE62.items.forEach(function(i){ if(!next && !i.built && !i.post && adjacent(state.zone).indexOf(i.zone)>=0) next=i; });   /* R98：相邻区预建，切换不等补建 */
     if(next){ stage62BuildItem(next); state.builtForZone.push(next.id); }
   }
   function setMode(mode, zone, immediate){
@@ -9867,9 +9978,12 @@ D.zone97 = (function(){
     if(!scene || !renderer) return;
     if(state.mode==="overview"){
       /* 移轴微缩感只靠暖光、雾和既有高机位；不加后期 pass、不升 Three。 */
-      if(scene.fog){ scene.fog.near=450; scene.fog.far=980; }
+      if(scene.fog){ scene.fog.near=640; scene.fog.far=1250; }   /* R98：R97 雾 450 起把总览远半厂洗白，推远只留天际层次 */
       if(D.shiftLights) D.shiftLights.sun.color.lerp(warmSun,0.16);
       renderer.toneMappingExposure += 0.035;
+      /* R98：总览窗带/灯带微暖（applyDayNight48 每帧先复位，此处只加一档，不累积） */
+      (D.nightWindowMats||[]).forEach(function(wm){ wm.emissiveIntensity += 0.35; });
+      if(D.nightStripMat) D.nightStripMat.emissiveIntensity += 0.25;
     } else if(scene.fog){ scene.fog.near=CONFIG.light.fogNear; scene.fog.far=CONFIG.light.fogFar; }
   }
   function step(){
@@ -9887,6 +10001,7 @@ D.zone97 = (function(){
     ensureZoneStage();
     if(signature()!==state.signature) refresh();
     drainQueue(CHANGES_PER_FRAME);
+    stepLodFade98();   /* R98：LOD 交叉淡化推进 */
     updateDynamics(false);
     look();
   }
@@ -9913,7 +10028,10 @@ D.zone97 = (function(){
           detailShown:d.objects.filter(isShown).length,objects:d.objects.length,visible:visibleChain(d.root),
           x:Math.round(v.x*10)/10,z:Math.round(v.z*10)/10};
       }),
-      gates:{overview:150,zone:250}, farCull:(typeof window.__farCull==="function")?window.__farCull():null };
+      gates:{overview:150,zone:250}, farCull:(typeof window.__farCull==="function")?window.__farCull():null,
+      lod98:{ builds:state.lodBuilds, ms:state.lodMs, zones:Object.keys(state.lod).map(function(z){
+        var L=state.lod[z]; return { zone:z, parts:L.parts, tris:L.tris, level:Math.round(L.level*100)/100,
+          target:L.target, shown:!!(L.solid && isShown(L.solid)) }; }) } };
   }
   function placeCamera(view){
     if(typeof camPos!=="undefined"){
@@ -9962,12 +10080,139 @@ D.zone97 = (function(){
       dynamicsOk:rows.every(function(r){ return r.dynamicsOk; }) && moved.length>0,
       ok:rows.every(function(r){ return r.ok && r.dynamicsOk && r.queue===0; }) && moved.length>0 };
   }
+  /* ---------- R98 · 导航与区状态（ui/zone98-nav.js 标签/返回按钮只调这里） ---------- */
+  function goZone98(id){
+    var z=byId[id]; if(!z) return false;
+    if(z.preset && typeof goPreset==="function") goPreset(z.preset);
+    else { if(typeof stopTour==="function") stopTour();
+      flyTo(z.view[0],z.view[1],z.view[2], z.view[3],z.view[4],z.view[5], 1.55); }
+    return true;
+  }
+  function goOverview98(){ if(typeof goPreset==="function") goPreset("overview"); return true; }
+  function worst98(keys){   /* 故障 > 阻塞/待料 > 换型 > 运行 > 待机/停线 */
+    var rank={ fault:5, blocked:4, starved:4, changeover:3, run:2, idle:1, off:0 }, best="idle";
+    keys.forEach(function(k){ if((rank[k]||0)>(rank[best]||0)) best=k; });
+    return best;
+  }
+  function zoneStatus98(id){
+    try {
+      if(id==="raw") return stationStatus(stations[0]).key;
+      if(id==="blending") return stationStatus(stations[1]).key;
+      if(id==="sterilize") return stationStatus(stations[2]).key;
+      if(id==="filling" || id==="packaging")
+        return worst98(lines.filter(function(l){ return l.on; }).map(function(l){ return lineStatus(l).key; }));
+      if(id==="warehouse"){
+        if(typeof WH!=="undefined" && typeof SLOTS!=="undefined" && SLOTS.length && WH.stockCases>=SLOTS.length) return "blocked";
+        return S.running ? "run" : "idle";
+      }
+      if(id==="dock") return (D.truck && D.truck.rstate && D.truck.rstate!=="waiting") ? "run" : (S.running ? "run" : "idle");
+      if(id==="utilities") return stations[2].cipLeft>0 ? "changeover" : (S.running ? "run" : "idle");
+      return S.running ? "run" : "idle";
+    } catch(e){ return "idle"; }
+  }
   window.__r97=function(){ return readout(); };
   window.__r97Probe={ zoneRun97:zoneRun97, measure97:measure,
     force97:function(mode,zone){ state.forced=mode?{mode:mode,zone:mode==="overview"?null:zone}:null; if(mode) setMode(mode,zone,true); return readout(); },
     refresh97:function(){ refresh(); return readout(); } };
   return { zones:ZONES97, classify:classify, mergeZone:mergeZone, tagMerged:tagMerged,
-           isCoreObject:isCoreObject, refresh:refresh, step:step, readout:readout, measure:measure };
+           isCoreObject:isCoreObject, refresh:refresh, step:step, readout:readout, measure:measure,
+           goZone98:goZone98, goOverview98:goOverview98, zoneStatus98:zoneStatus98,
+           mode98:function(){ return { mode:state.mode, zone:state.zone }; } };
+})();
+"use strict";
+/* ================= R98 · 分区导航（ui 层）：总览区标签 + 状态浮标 + 返回总览 =================
+ * 用户判 R97「还没有原先的好」：总览空壳之外，还没有「点哪进哪、怎么回来」的路。
+ * 本模块只做 DOM 覆盖层（零 DrawCall）：总览时每区一枚标签（区名 + 真实状态色点，
+ * 状态直读 stationStatus/lineStatus/WH/D.truck，经 D.zone97.zoneStatus98 汇算），
+ * 点标签相机飞行进区（既有 flyTo/goPreset，LOD 交叉淡化在 render 层）；区内显示
+ * 「返回总览」按钮（热区 ≥44px）+ Esc。标签每帧投影跟随相机；拖拽旋转时不抢事件
+ * （标签本身是按钮，空白处 pointer-events:none）。状态挂 D.zone98Nav，不加闭包全局。 */
+D.zone98Nav = (function(){
+  /* 标签锚点 = 区中心上空（世界坐标）；外围取光伏/停车带可见点，不用分类中心（在画外） */
+  var ANCHORS = {
+    exterior:[-150,10,-38], utilities:[-16,26,-54], dock:[38,10,48], raw:[-88,21,0],
+    blending:[-48,12,2], sterilize:[-14,21,-8], filling:[18,11,2],
+    packaging:[58,19,0], warehouse:[106,13,0]
+  };
+  var st = { built:false, labels:{}, back:null, wrap:null, frame:0, lastMode:"", clicks:0, esc:0 };
+  function build(){
+    if(st.built || !document.body) return;
+    st.built = true;
+    var wrap = document.createElement("div");
+    wrap.className = "zone-labels98"; wrap.id = "zoneLabels98";
+    document.body.appendChild(wrap); st.wrap = wrap;
+    D.zone97.zones.forEach(function(z){
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "zone-label98"; b.dataset.zone98 = z.id;
+      b.setAttribute("aria-label", "进入" + z.label);
+      b.innerHTML = '<span class="zone-dot98"></span><span>' + z.label + "</span>";
+      b.addEventListener("click", function(){ st.clicks++; D.zone97.goZone98(z.id); });
+      wrap.appendChild(b);
+      st.labels[z.id] = { el:b, dot:b.querySelector(".zone-dot98"), zone:z };
+    });
+    var back = document.createElement("button");
+    back.type = "button"; back.id = "zoneBack98"; back.className = "zone-back98 glass";
+    back.textContent = "⌂ 返回总览";
+    back.setAttribute("aria-label", "返回全厂总览");
+    back.addEventListener("click", function(){ st.clicks++; D.zone97.goOverview98(); });
+    document.body.appendChild(back); st.back = back;
+    document.addEventListener("keydown", function(e){
+      if(e.key !== "Escape" && e.key !== "Esc") return;
+      var tag = (e.target && e.target.tagName) || "";
+      if(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if(D.zone97.mode98().mode === "zone"){ st.esc++; D.zone97.goOverview98(); }
+    });
+  }
+  var v = null;
+  function tick(){
+    requestAnimationFrame(tick);
+    if(typeof scene === "undefined" || !scene || !camera || !renderer) return;
+    if(!st.built) build();
+    if(!v) v = new THREE.Vector3();
+    st.frame++;
+    var m = D.zone97.mode98();
+    var modeKey = m.mode + "|" + (m.zone || "");
+    if(modeKey !== st.lastMode){
+      st.lastMode = modeKey;
+      st.wrap.classList.toggle("show", m.mode === "overview");
+      st.back.classList.toggle("show", m.mode === "zone");
+      if(m.mode === "zone"){
+        var z = D.zone97.zones.filter(function(q){ return q.id === m.zone; })[0];
+        st.back.textContent = "⌂ 返回总览" + (z ? " · " + z.label : "");
+      }
+    }
+    if(m.mode !== "overview") return;
+    var w = window.innerWidth, h = window.innerHeight;
+    Object.keys(st.labels).forEach(function(id){
+      var L = st.labels[id], a = ANCHORS[id];
+      v.set(a[0], a[1], a[2]).project(camera);
+      var behind = v.z > 1 || v.z < -1;
+      var x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      var off = behind || y < 40 || y > h + 40;
+      x = Math.max(58, Math.min(w - 58, x));   /* 竖屏总览厂房横向出画：标签钳回屏内保可点，锚点竖线仍指大致方位 */
+      L.el.style.display = off ? "none" : "";
+      if(!off) L.el.style.transform = "translate(-50%,-100%) translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+      if(st.frame % 20 === 1){   /* 状态点节流刷新（直读模拟状态，非装饰色） */
+        var key = D.zone97.zoneStatus98(id);
+        var c = (typeof STATUS_COLORS !== "undefined" && STATUS_COLORS[key]) || "#8b9a92";
+        if(L.key !== key){ L.key = key; L.dot.style.background = c; L.el.dataset.status98 = key; }
+      }
+    });
+  }
+  requestAnimationFrame(tick);
+  window.__r98Nav = function(){
+    return { built:st.built, clicks:st.clicks, esc:st.esc, mode:D.zone97.mode98(),
+      labels:Object.keys(st.labels).map(function(id){
+        var L = st.labels[id], r = L.el.getBoundingClientRect();
+        return { zone:id, label:L.zone.label, status:L.key || null,
+          shown:st.wrap.classList.contains("show") && L.el.style.display !== "none" && r.width > 0,
+          x:Math.round(r.x), y:Math.round(r.y), w:Math.round(r.width), h:Math.round(r.height) };
+      }),
+      back:st.back ? (function(){ var r = st.back.getBoundingClientRect();
+        return { shown:st.back.classList.contains("show"), w:Math.round(r.width), h:Math.round(r.height),
+                 x:Math.round(r.x), y:Math.round(r.y), text:st.back.textContent }; })() : null };
+  };
+  return { state:st };
 })();
 "use strict";
 /* ================= R42 · 真实感对表（一）buildRealism42 =================
@@ -31942,6 +32187,7 @@ var PROBE_REGISTRY96 = {
   "__vehComp": "src/core/kernel/veh-sat.js",
   "__r97": "src/render/zone97.js",
   "__r97Probe": "src/render/zone97.js",
+  "__r98Nav": "src/ui/zone98-nav.js",
   "__whCheck": "src/core/features/r53-shift-slot.js"
 };
 window.__probeRegistry96 = function(){ return PROBE_REGISTRY96; };
